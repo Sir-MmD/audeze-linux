@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Art } from "../art.slint";
 import { AudText, AudTextCaption, ItemStatus } from "../controls.slint";
 import { SupportItem } from "../shell.slint";
-import { Headset, Link } from "../store.slint";
+import { App, Headset, Link } from "../store.slint";
 
 export component NoDevicePage inherits Rectangle {
     out property <length> menu-width: 280px;
@@ -50,7 +50,9 @@ export component NoDevicePage inherits Rectangle {
                 }
                 AudText {
                     text: Headset.link == Link.no-permission
-                        ? "The dongle is connected, but your user may not open it.\nInstall the app's udev rule, then plug the dongle in again."
+                        ? "The dongle is connected, but your user may not open it.\n" + (App.install-command == ""
+                            ? "Unplug it and plug it back in."
+                            : "Run this in a terminal, then plug the dongle in again:\n" + App.install-command)
                         : Headset.link == Link.busy
                         ? "Another program is using the dongle. Close it to continue."
                         : "Please connect your device to begin.";

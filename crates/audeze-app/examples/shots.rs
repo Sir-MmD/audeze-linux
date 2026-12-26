@@ -177,6 +177,14 @@ const SHOTS: &[Shot] = &[
         },
     },
     Shot {
+        name: "no-permission",
+        click: None,
+        setup: |_, app, headset| {
+            app.set_install_command("sudo ./audeze-linux-x86_64 --install".into());
+            headset.set_link(ui::Link::NoPermission);
+        },
+    },
+    Shot {
         // After "no-device", since a session keeps to the device it began with.
         name: "no-anc",
         click: None,

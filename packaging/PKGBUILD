@@ -29,5 +29,5 @@ package() {
   if [[ -f assets/vendor/set.slint && ${AUDEZE_ART:-} != free ]]; then art=vendor; fi
   install -Dm644 "assets/$art/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/audeze-app.png"
   install -Dm644 packaging/70-audeze-app.rules -t "$pkgdir/usr/lib/udev/rules.d"
-  install -Dm644 NOTICE assets/free/lucide-LICENSE.txt assets/free/fonts/*-OFL.txt -t "$pkgdir/usr/share/licenses/audeze-app"
+  install -Dm644 NOTICE packaging/third-party-licenses.txt assets/free/lucide-LICENSE.txt assets/free/fonts/*-OFL.txt -t "$pkgdir/usr/share/licenses/audeze-app"
 }

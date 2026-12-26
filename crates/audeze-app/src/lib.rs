@@ -3,6 +3,7 @@
 mod autostart;
 mod controller;
 mod date;
+pub mod install;
 pub mod instance;
 mod journal;
 mod online;

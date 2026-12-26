@@ -14,6 +14,9 @@ fn main() {
         assets.join("free")
     };
 
+    let icon = art.join("icon.png");
+    println!("cargo::rustc-env=AUDEZE_ICON={}", icon.display());
+
     // The tests find controls by their labels, which needs Slint's debug info.
     let debug = env::var("PROFILE").is_ok_and(|profile| profile == "debug");
     let config = slint_build::CompilerConfiguration::new()

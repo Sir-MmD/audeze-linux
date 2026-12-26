@@ -84,6 +84,8 @@ export global App {
     in property <string> message-text;
     // For Dialog.rename-eq.
     in-out property <int> rename-slot;
+    // Gives the user access to the headset. Empty if a package takes care of that.
+    in property <string> install-command;
 
     // 0 follows the desktop, 1 is light, 2 is dark.
     in property <int> color-scheme;

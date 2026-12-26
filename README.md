@@ -29,48 +29,60 @@
 ## Supported headsets
 
 | Headset | Connection | USB ID | Status |
-| --- | --- | --- | :---: |
-| **Maxwell 2 ANC** | Xbox dongle | `3329:4ba8` | ✅ |
-| | PlayStation dongle | `3329:4ba9` | ☑️ |
-| | USB cable (PlayStation) | `3329:4baa` | ☑️ |
-| | USB cable (Xbox) | `3329:4bae` | ❔ |
-| **Maxwell 2** | Xbox dongle | `3329:4b28` | ☑️ |
-| | PlayStation dongle | `3329:4b29` | ☑️ |
-| | USB cable (PlayStation) | `3329:4b2a` | ❔ |
-| | USB cable (Xbox) | `3329:4b2e` | ☑️ |
-| **Maxwell** | Xbox dongle | `3329:4b18` | ☑️ |
-| | PlayStation dongle | `3329:4b19` | ☑️ |
-| | USB cable (PlayStation) | `3329:4b1a` | ☑️ |
-| | USB cable (Xbox) | `3329:4b1e` | ☑️ |
+| --- | --- | --- | --- |
+| **Maxwell 2 ANC** | Xbox dongle | `3329:4ba8` | ✅ Tested |
+| | PlayStation dongle | `3329:4ba9` | Should work |
+| | USB cable (PlayStation) | `3329:4baa` | Should work |
+| | USB cable (Xbox) | `3329:4bae` | Unconfirmed |
+| **Maxwell 2** | Xbox dongle | `3329:4b28` | Should work |
+| | PlayStation dongle | `3329:4b29` | Should work |
+| | USB cable (PlayStation) | `3329:4b2a` | Unconfirmed |
+| | USB cable (Xbox) | `3329:4b2e` | Should work |
+| **Maxwell** | Xbox dongle | `3329:4b18` | Should work |
+| | PlayStation dongle | `3329:4b19` | Should work |
+| | USB cable (PlayStation) | `3329:4b1a` | Should work |
+| | USB cable (Xbox) | `3329:4b1e` | Should work |
 
-✅ tested with this app<br>
-☑️ not tested with this app yet, but other projects use the same commands on this device<br>
-❔ should work, but nobody has confirmed it
+- **Tested:** every setting was changed and read back on a real headset with this app.
+- **Should work:** not tested with this app yet, but other projects use the same commands on this device.
+- **Unconfirmed:** expected to work like the others, but nobody has reported it.
 
-`lsusb` shows your USB ID. If yours is not marked ✅, please
+`lsusb` shows your USB ID. If yours is not marked as tested, please
 [tell us how it went](https://github.com/Sir-MmD/audeze-linux/issues). Noise cancelling is only there
 on the ANC model. Bluetooth and other Audeze headsets (Mobius, Penrose and so on) are not supported.
 
 ## Install
 
-**Arch Linux**
+The app is a single file for 64-bit x86. It runs on Ubuntu 22.04, Debian 12 and other
+distributions from 2022 or later. Download `audeze-linux-x86_64` from the
+[latest release](https://github.com/Sir-MmD/audeze-linux/releases/latest), then:
+
+    chmod +x audeze-linux-x86_64
+    sudo ./audeze-linux-x86_64 --install
+
+**Unplug the dongle, plug it back in,** and start Audeze Linux from the menu. The installation adds the
+menu entry and a USB rule that lets you open the headset without being root. To update, do the same with the
+new file. To remove everything:
+
+    sudo audeze-app --uninstall
+
+<details>
+<summary><b>Arch Linux package</b></summary>
 
     git clone https://github.com/Sir-MmD/audeze-linux
     cd audeze-linux/packaging && makepkg -si
 
-**Other distributions** (64-bit x86, from Ubuntu 22.04, Debian 12 or anything newer): download the archive
-from the [latest release](https://github.com/Sir-MmD/audeze-linux/releases/latest), then
+</details>
 
-    tar xf audeze-linux-*.tar.gz
-    cd audeze-linux-*/ && sudo ./install.sh
+<details>
+<summary><b>Build from source</b></summary>
 
-**From source:** you need Rust 1.95, a C compiler, `pkg-config` and the development files of fontconfig.
+You need Rust 1.95, a C compiler, `pkg-config` and the development files of fontconfig.
 
     cargo build --release --locked -p audeze-app
-    sudo packaging/install.sh
+    sudo target/release/audeze-app --install
 
-Afterwards, **unplug the dongle and plug it back in**, so that the new USB rules apply.
-`install.sh --uninstall` removes everything again.
+</details>
 
 ## Good to know
 
@@ -89,6 +101,8 @@ every setting on a real headset and restores it afterwards:
 
     cargo run -p maxwell-core --example check -- FOLDER
 
+`packaging/build-release.sh` builds the file for a release, in a container.
+
 ## Credits and licence
 
 Copyright © 2026 Sir-MmD, [GPL-3.0-or-later](LICENSE).
@@ -97,7 +111,7 @@ This would not exist without [AudezeOverlay](https://github.com/temdah/AudezeOve
 [audezeforlinux](https://github.com/junaydirfan/audezeforlinux) (both MIT), whose protocol work it builds on,
 and the notes in [HeadsetControl](https://github.com/Sapd/HeadsetControl). Icons are from
 [Lucide](https://lucide.dev), fonts are Urbanist and Michroma, and the interface uses
-[Slint](https://slint.dev). [NOTICE](NOTICE) has the details.
+[Slint](https://slint.dev). [NOTICE](NOTICE) has the details, and `audeze-app --licenses` prints every licence.
 
 This project is not made, supported or approved by Audeze. "Audeze" and "Maxwell" are trademarks of their
 owner. The repository contains no artwork, fonts or code from Audeze. Use it at your own risk.

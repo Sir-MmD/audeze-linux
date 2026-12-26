@@ -2,7 +2,7 @@
 //! thread; other threads report back through one channel of `Message`s.
 
 use crate::{
-    autostart, date, instance,
+    autostart, date, install, instance,
     journal::{self, Journal},
     online::{self, Findings, News},
     settings::{self, ColorScheme, Settings},
@@ -225,10 +225,9 @@ impl Controller {
             BAND_FREQUENCIES.map(i32::from),
         )));
         headset.set_auto_off_names(strings(&AUTO_OFF_NAMES));
-        inner
-            .window
-            .global::<ui::App>()
-            .set_version(env!("CARGO_PKG_VERSION").into());
+        let app = inner.window.global::<ui::App>();
+        app.set_version(env!("CARGO_PKG_VERSION").into());
+        app.set_install_command(install::command().unwrap_or_default().into());
     }
 
     /// A closure that runs `act` on the controller for as long as it exists.
