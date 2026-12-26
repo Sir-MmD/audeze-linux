@@ -6,8 +6,8 @@
 
 **Unofficial Linux app for Audeze Maxwell headsets**
 
-[![Release](https://img.shields.io/github/v/release/Sir-MmD/audeze-linux)](https://github.com/Sir-MmD/audeze-linux/releases/latest)
-[![Licence](https://img.shields.io/github/license/Sir-MmD/audeze-linux)](LICENSE)
+[![Release v0.1.0](https://img.shields.io/badge/release-v0.1.0-blue)](https://github.com/Sir-MmD/audeze-linux/releases/latest)
+[![License GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 
 ![The Sound page](docs/sound.png)
 

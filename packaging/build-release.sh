@@ -4,6 +4,11 @@
 # runs on distributions with an older glibc, and holds no paths of this computer.
 set -eu
 cd "$(dirname "$(readlink -f "$0")")/.."
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+if ! grep -q "badge/release-v$version-" README.md; then
+    echo "The release badge in README.md does not say v$version." >&2
+    exit 1
+fi
 engine=$(command -v podman || command -v docker)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
