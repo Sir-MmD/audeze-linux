@@ -24,11 +24,11 @@ The logo, the app icon and the drawing of the headphones were made for this
 program and are under its own licence.
 
 
-Protocol
---------
-The headset's packet layouts in crates/maxwell-core were learned from
-AudezeOverlay, https://github.com/temdah/AudezeOverlay, which is distributed
-under this licence:
+Protocol: AudezeOverlay
+-----------------------
+The headsets' packet layouts and part of the list of devices in
+crates/maxwell-core were learned from AudezeOverlay,
+https://github.com/temdah/AudezeOverlay, which is distributed under this licence:
 
 MIT License
 
@@ -51,3 +51,39 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Protocol: audezeforlinux
+------------------------
+How the Maxwell and Maxwell 2 store custom equalizer curves, in
+crates/maxwell-core/src/curve.rs, was ported from audezeforlinux,
+https://github.com/junaydirfan/audezeforlinux, which is distributed under this
+licence:
+
+MIT License
+
+Copyright (c) 2026
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Protocol: HeadsetControl
+------------------------
+The protocol notes in HeadsetControl, https://github.com/Sapd/HeadsetControl, were
+used to check the behaviour of the Maxwell and Maxwell 2. No code was taken from it.

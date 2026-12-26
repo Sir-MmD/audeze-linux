@@ -254,11 +254,12 @@ export component StatusBar {
         alignment: start;
         if Headset.connected: ItemStatus {
             source: Art.status-headset;
-            text: "Maxwell 2 ANC";
+            text: Headset.name;
         }
         ItemStatus {
             source: Headset.has-dongle ? Art.status-dongle : Art.status-no-connection;
             text: !Headset.has-dongle ? "No Device Detected"
+                : Headset.wired ? "USB Cable"
                 : Headset.connected ? "USB Dongle" : "USB Dongle (No Headset)";
         }
         if Headset.connected && Headset.battery >= 0: ItemStatus {

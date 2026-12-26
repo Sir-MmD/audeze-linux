@@ -3,7 +3,7 @@
 pkgname=audeze-app
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="Settings app for the Audeze Maxwell 2 ANC headset (unofficial)"
+pkgdesc="Settings app for Audeze Maxwell headsets (unofficial)"
 arch=(x86_64)
 url='https://github.com/Sir-MmD/audeze-linux'
 license=(GPL-3.0-or-later)

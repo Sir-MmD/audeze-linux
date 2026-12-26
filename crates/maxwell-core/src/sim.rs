@@ -1,20 +1,25 @@
 //! A headset that exists only in memory, for tests and the app's demo mode.
 
 use crate::{
+    curve,
+    device::{Device, Model},
     hid::Transport,
     model::*,
-    proto::{REPORT_IN, Route},
+    proto::{PASS_ON, REPORT_IN},
 };
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     io,
     sync::{Arc, Mutex, MutexGuard},
 };
 
 #[derive(Clone, Debug)]
 pub struct Registers {
+    pub device: Device,
     pub plugged_in: bool,
     pub headset_on: bool,
+    /// This many replies get lost, the next ones first.
+    pub lost_replies: u32,
     /// Accept writes without ever answering, like a real dongle that has hung.
     pub mute_replies: bool,
     pub mix: u8,
@@ -27,12 +32,40 @@ pub struct Registers {
     pub battery: u8,
     pub eq_index: u8,
     pub bands: [[Band; BANDS]; CUSTOM_SLOTS as usize],
+    /// The curves of a headset that stores them, by key.
+    pub stored: BTreeMap<u16, Vec<u8>>,
+    /// Refuse to store anything under this key.
+    pub broken_key: Option<u16>,
+    /// The filters the sound goes through, on a headset that stores curves.
+    pub playing: Vec<u8>,
     pub auto_off: u16,
     pub voice_prompt: u8,
     pub pairing_requests: u32,
     pub factory_resets: u32,
     /// Every packet that changed something, in order.
     pub writes: Vec<Vec<u8>>,
+}
+
+const FIRST_CURVE: Gains = [4, 3, 1, 0, -1, 0, 1, 2, 3, 2];
+
+impl Registers {
+    /// A headset as it comes, except for a first custom curve.
+    pub fn new(product: u16) -> Self {
+        let device = Device::from_product(product).expect("a known product");
+        let mut stored = BTreeMap::new();
+        if device.model.stores_curves() {
+            for slot in 0..CUSTOM_SLOTS {
+                let gains = if slot == 0 { FIRST_CURVE } else { [0; BANDS] };
+                stored.insert(curve::sliders_key(slot), curve::new_sliders(&gains));
+                stored.insert(curve::filters_key(slot), curve::filters(&gains));
+            }
+        }
+        Self {
+            device,
+            stored,
+            ..Self::default()
+        }
+    }
 }
 
 impl Default for Registers {
@@ -47,8 +80,10 @@ impl Default for Registers {
             })
         };
         Self {
+            device: Device::from_product(0x4ba8).expect("a known product"),
             plugged_in: true,
             headset_on: true,
+            lost_replies: 0,
             mute_replies: false,
             mix: 10,
             sidetone: true,
@@ -60,11 +95,14 @@ impl Default for Registers {
             battery: 80,
             eq_index: 5,
             bands: [
-                slot([4, 3, 1, 0, -1, 0, 1, 2, 3, 2]),
+                slot(FIRST_CURVE),
                 slot([0; BANDS]),
                 slot([0; BANDS]),
                 slot([0; BANDS]),
             ],
+            stored: BTreeMap::new(),
+            broken_key: None,
+            playing: vec![],
             auto_off: 3600,
             voice_prompt: 7,
             pairing_requests: 0,
@@ -87,6 +125,8 @@ impl SimHeadset {
     pub fn connect(&self) -> SimDongle {
         SimDongle {
             headset: self.clone(),
+            alternative: false,
+            incoming: vec![],
             mailbox: VecDeque::new(),
         }
     }
@@ -94,6 +134,10 @@ impl SimHeadset {
 
 pub struct SimDongle {
     headset: SimHeadset,
+    /// What to say when asked for another way to the headset.
+    pub alternative: bool,
+    /// The packet so far, if it comes in several reports.
+    incoming: Vec<u8>,
     mailbox: VecDeque<u8>,
 }
 
@@ -113,11 +157,19 @@ impl SimDongle {
     fn handle(&mut self, route: u8, packet: &[u8]) {
         let headset = self.headset.clone();
         let mut regs = headset.registers();
+        self.answer(&mut regs, route, packet);
+        if regs.lost_replies > 0 && !self.mailbox.is_empty() {
+            regs.lost_replies -= 1;
+            self.mailbox.clear();
+        }
+    }
+
+    fn answer(&mut self, regs: &mut Registers, route: u8, packet: &[u8]) {
         let payload = &packet[4..];
         if regs.mute_replies {
             return;
         }
-        if route == Route::Dongle as u8 {
+        if !regs.device.wired && route != PASS_ON {
             match payload {
                 [7, 0x1c, 0] => self.firmware(b"v1.0.5.7"),
                 [1, 0x11, 0xaa, 0] => {
@@ -129,6 +181,9 @@ impl SimDongle {
             return;
         }
         if !regs.headset_on {
+            return;
+        }
+        if regs.device.model.stores_curves() && self.handle_curves(regs, packet) {
             return;
         }
         let is_write = matches!(
@@ -169,6 +224,8 @@ impl SimDongle {
                 };
                 self.reply(0x5b, &[1, 9, key, 0, 0, value]);
             }
+            // Everything from here on is for the Maxwell 2 ANC only.
+            [0x30, 0x2e, ..] if regs.device.model.stores_curves() => {}
             [0x30, 0x2e, 2] => self.reply(0x5b, &[0x30, 0x2e, 2, 0, regs.anc]),
             [0x30, 0x2e, 0x0d] => self.reply(0x5b, &[0x30, 0x2e, 0x0d, 0, regs.eq_index]),
             [0x30, 0x2e, 0x32, slot @ 6..=9, 10] => {
@@ -192,6 +249,8 @@ impl SimDongle {
             [0x82, 0x2c, key, 0, value] => {
                 match key {
                     0x0b => regs.mix = value,
+                    // The first Maxwell does not look at the value.
+                    0x07 if regs.device.model == Model::Maxwell => regs.sidetone ^= true,
                     0x07 => regs.sidetone = value != 0,
                     _ => return,
                 }
@@ -236,26 +295,78 @@ impl SimDongle {
                 self.reply(0x5b, &[0x30, 0x2e, 0x0b, 0, 0]);
             }
             [1, 0x11, 0x95, 0] => {
-                let resets = regs.factory_resets + 1;
                 *regs = Registers {
-                    factory_resets: resets,
-                    ..Registers::default()
+                    factory_resets: regs.factory_resets + 1,
+                    ..Registers::new(regs.device.product)
                 };
                 self.reply(0x5b, &[1, 0x11, 0x95, 0, 0]);
             }
             _ => {}
         }
     }
+
+    /// The equalizer of the Maxwell and Maxwell 2. False if the packet is something else.
+    fn handle_curves(&mut self, regs: &mut Registers, packet: &[u8]) -> bool {
+        match packet[4..] {
+            [1, 9, 0, 0] => self.reply(0x5b, &[1, 9, 0, 0, 0, regs.eq_index + 1]),
+            [0, 9, 0, 0, index @ 1..=10] => {
+                // The new filters are loaded only if this changes anything.
+                if regs.eq_index != index - 1 {
+                    regs.eq_index = index - 1;
+                    let slot = regs.eq_index.checked_sub(FACTORY_PRESETS);
+                    let filters = slot.and_then(|slot| regs.stored.get(&curve::filters_key(slot)));
+                    regs.playing = filters.cloned().unwrap_or_default();
+                }
+                regs.writes.push(packet.to_vec());
+                self.reply(0x5b, &[0, 9, 0, 0, 0]);
+            }
+            [0x0c, 0x0a, low, high, ..] => {
+                let Some(record) = regs.stored.get(&u16::from_le_bytes([low, high])) else {
+                    return true;
+                };
+                let [len_low, len_high] = (record.len() as u16).to_le_bytes();
+                let head = [0x0c, 0x0a, 0, low, high, len_low, len_high];
+                self.reply(0x5b, &[&head[..], record].concat());
+            }
+            [3, 0x0a, ..] => self.reply(0x5b, &[3, 0x0a, 1]),
+            [0x0d, 0x0a, low, high, ref record @ ..] => {
+                let key = u16::from_le_bytes([low, high]);
+                regs.writes.push(packet.to_vec());
+                let refused = regs.broken_key == Some(key);
+                if !refused {
+                    regs.stored.insert(key, record.to_vec());
+                }
+                self.reply(0x5b, &[0x0d, 0x0a, refused.into(), low, high]);
+            }
+            [3, 0x0e, 0, ref filters @ ..] if regs.device.model == Model::Maxwell => {
+                regs.playing = filters.to_vec();
+                self.reply(0x5b, &[3, 0x0e, 0]);
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 impl Transport for SimDongle {
+    fn device(&self) -> Device {
+        self.headset.registers().device
+    }
+
+    fn has_alternative(&self) -> bool {
+        self.alternative
+    }
+
     fn write(&mut self, report: &[u8]) -> io::Result<()> {
         if !self.headset.registers().plugged_in {
             return Err(io::ErrorKind::NotConnected.into());
         }
-        let len = report[1] as usize;
-        let packet = report[3..3 + len].to_vec();
-        self.handle(report[2], &packet);
+        self.incoming.extend(&report[3..3 + report[1] as usize]);
+        let len = 4 + u16::from_le_bytes([self.incoming[2], self.incoming[3]]) as usize;
+        if self.incoming.len() >= len {
+            let packet = std::mem::take(&mut self.incoming);
+            self.handle(report[2], &packet);
+        }
         Ok(())
     }
 
@@ -267,7 +378,7 @@ impl Transport for SimDongle {
         let len = self.mailbox.len().min(59);
         report[0] = REPORT_IN;
         report[1] = len as u8;
-        report[2] = Route::Headset as u8;
+        report[2] = PASS_ON;
         for (slot, byte) in report[3..].iter_mut().zip(self.mailbox.drain(..len)) {
             *slot = byte;
         }

@@ -2,7 +2,7 @@
 Type=Application
 Name=Audeze Linux
 GenericName=Headset Settings
-Comment=Change the settings of an Audeze Maxwell 2 ANC headset
+Comment=Change the settings of an Audeze Maxwell headset
 Exec=audeze-app
 Icon=audeze-app
 Terminal=false

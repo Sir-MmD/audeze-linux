@@ -2,7 +2,7 @@
 //! `cargo run -p audeze-app --example shots -- FOLDER [WIDTH HEIGHT]`
 
 use audeze_app::{Controller, Options, ui};
-use maxwell_core::sim::SimHeadset;
+use maxwell_core::sim::{Registers, SimHeadset};
 use slint::{
     ComponentHandle, LogicalPosition, LogicalSize, Timer,
     platform::{PointerEventButton, WindowEvent},
@@ -175,6 +175,20 @@ const SHOTS: &[Shot] = &[
             app.set_dialog(ui::Dialog::None);
             sim.registers().plugged_in = false;
         },
+    },
+    Shot {
+        // After "no-device", since a session keeps to the device it began with.
+        name: "no-anc",
+        click: None,
+        setup: |sim, app, _| {
+            *sim.registers() = Registers::new(0x4b2e);
+            app.set_page(ui::Page::Sound);
+        },
+    },
+    Shot {
+        name: "no-dongle",
+        click: None,
+        setup: |_, app, _| app.set_page(ui::Page::Settings),
     },
 ];
 

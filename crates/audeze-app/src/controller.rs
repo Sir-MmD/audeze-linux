@@ -10,7 +10,7 @@ use crate::{
 };
 use async_channel::Sender;
 use maxwell_core::{hid::OpenError, sim::SimHeadset, *};
-use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{CloseRequestResponse, ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 use std::{
     cell::RefCell,
     fs,
@@ -86,7 +86,7 @@ struct Inner {
     /// The page to go back to when the headset returns.
     interrupted: Option<ui::Page>,
     news: Vec<News>,
-    newest_firmware: Option<String>,
+    newest_firmware: Vec<(Model, String)>,
 }
 
 #[derive(Clone)]
@@ -130,7 +130,7 @@ impl Controller {
         };
         let headset = if options.demo {
             let simulated = options.simulated;
-            let open = move || match simulated.registers().plugged_in {
+            let open = move |_| match simulated.registers().plugged_in {
                 true => Ok(simulated.connect()),
                 false => Err(OpenError::NotFound),
             };
@@ -176,7 +176,7 @@ impl Controller {
                 pending: vec![],
                 interrupted: None,
                 news: vec![],
-                newest_firmware: None,
+                newest_firmware: vec![],
             })
         }));
         this.fill_constants();
@@ -472,6 +472,14 @@ impl Inner {
                         "Factory Reset Failed",
                         "The headset did not confirm the reset.",
                     );
+                } else if matches!(command, Command::EqGain { .. })
+                    && self.model().is_some_and(Model::stores_curves)
+                {
+                    self.tell(
+                        ui::Outcome::Error,
+                        "Saving Failed",
+                        "The headset did not store the curve.",
+                    );
                 }
             }
             Message::Online(findings) => {
@@ -522,6 +530,14 @@ impl Inner {
         if new.link != self.state.link {
             self.journal.note(format!("Connection: {:?}", new.link));
         }
+        if let Some(device) = new.device.filter(|_| new.device != self.state.device) {
+            let (name, port) = (
+                device.model.name(),
+                if device.wired { "cable" } else { "dongle" },
+            );
+            self.journal
+                .note(format!("{name} {port} ({:04x})", device.product));
+        }
         for (name, old, new) in [
             ("Headset", &self.state.headset_fw, &new.headset_fw),
             ("Dongle", &self.state.dongle_fw, &new.dongle_fw),
@@ -558,6 +574,23 @@ impl Inner {
             Link::Stuck => ui::Link::Stuck,
             Link::Connected => ui::Link::Connected,
         });
+        let model = self.model();
+        let name = model.map(Model::name).unwrap_or_default();
+        headset.set_name(name.into());
+        headset.set_wired(state.device.is_some_and(|device| device.wired));
+        headset.set_has_anc(model.is_none_or(Model::has_anc));
+        headset.set_change_logs(
+            match model {
+                Some(Model::Maxwell) => "https://www.audeze.com/pages/maxwell-patch-notes",
+                Some(Model::Maxwell2) => {
+                    "https://www.audeze.com/pages/maxwell2-firmware-changelogs"
+                }
+                Some(Model::Maxwell2Anc) | None => {
+                    "https://www.audeze.com/pages/maxwell-2-anc-firmware-changelogs"
+                }
+            }
+            .into(),
+        );
         let index = |position: Option<usize>| position.map_or(-1, |index| index as i32);
         headset.set_battery(state.battery.map_or(-1, i32::from));
         headset.set_mic_known(state.mic_muted.is_some());
@@ -594,8 +627,8 @@ impl Inner {
         self.render_notices();
         self.tray.set_status(
             match (state.link, state.battery) {
-                (Link::Connected, Some(battery)) => format!("Maxwell 2 ANC, {battery}%"),
-                (Link::Connected, None) => "Maxwell 2 ANC".into(),
+                (Link::Connected, Some(battery)) => format!("{name}, {battery}%"),
+                (Link::Connected, None) => name.into(),
                 _ => "No headset connected".into(),
             }
             .into(),
@@ -644,9 +677,15 @@ impl Inner {
         }
     }
 
+    fn model(&self) -> Option<Model> {
+        self.state.device.map(|device| device.model)
+    }
+
     /// The newest firmware, if the headset or the dongle does not have it yet.
     fn new_firmware(&self) -> Option<&str> {
-        let newest = self.newest_firmware.as_deref()?;
+        let model = self.model()?;
+        let mut newest = self.newest_firmware.iter();
+        let (_, newest) = newest.find(|(for_model, _)| *for_model == model)?;
         [&self.state.headset_fw, &self.state.dongle_fw]
             .into_iter()
             .flatten()
@@ -662,10 +701,16 @@ impl Inner {
             ),
             date: date::pretty(&date::today()).unwrap_or_default(),
             link: String::new(),
+            models: None,
+        });
+        // Until a headset has been seen, only what concerns everyone.
+        let news = self.news.iter().filter(|news| match self.model() {
+            Some(model) => news.is_for(model),
+            None => news.models.is_none(),
         });
         firmware
             .into_iter()
-            .chain(self.news.iter().cloned())
+            .chain(news.cloned())
             .filter(|news| !self.settings.hidden_notices.contains(&news.id))
             .map(|news| ui::Notice {
                 new: !self.settings.seen_notices.contains(&news.id),

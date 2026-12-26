@@ -1,15 +1,24 @@
-//! The two public files the Windows app also reads from Audeze's servers:
-//! the newest firmware version and the notification feed.
+//! The public files the Windows app also reads from Audeze's servers: the newest
+//! firmware version of each model and the notification feed.
 
 use crate::date;
+use maxwell_core::Model;
 use serde::Deserialize;
 use std::time::Duration;
 
-const FIRMWARE: &str =
-    "https://audeze-maxwell2.s3.us-east-1.amazonaws.com/maxwell-2-anc-fw-pid.json";
+/// There is no such file for the first Maxwell.
+const FIRMWARE: [(Model, &str); 2] = [
+    (
+        Model::Maxwell2,
+        "https://audeze-maxwell2.s3.us-east-1.amazonaws.com/maxwell-2-fw-pid.json",
+    ),
+    (
+        Model::Maxwell2Anc,
+        "https://audeze-maxwell2.s3.us-east-1.amazonaws.com/maxwell-2-anc-fw-pid.json",
+    ),
+];
 const NEWS: &str =
     "https://audezesoftware.s3.us-west-1.amazonaws.com/Audeze_App/Notifications/Notifications.json";
-const MODEL: &str = "MaxwellANC";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct News {
@@ -17,11 +26,25 @@ pub struct News {
     pub text: String,
     pub date: String,
     pub link: String,
+    /// The feed's names of the headsets it is about. `None` means all of them.
+    pub models: Option<Vec<String>>,
+}
+
+impl News {
+    pub fn is_for(&self, model: Model) -> bool {
+        let name = match model {
+            Model::Maxwell => "Maxwell",
+            Model::Maxwell2 => "Maxwell2",
+            Model::Maxwell2Anc => "MaxwellANC",
+        };
+        let models = self.models.as_ref();
+        models.is_none_or(|models| models.iter().any(|model| model == name))
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct Findings {
-    pub firmware: Option<String>,
+    pub firmware: Vec<(Model, String)>,
     pub news: Vec<News>,
     pub errors: Vec<String>,
 }
@@ -51,16 +74,21 @@ fn fetch<T: serde::de::DeserializeOwned>(agent: &ureq::Agent, url: &str) -> Resu
     agent.get(url).call()?.body_mut().read_json()
 }
 
-/// Blocks while it downloads both files.
+/// Blocks while it downloads the files.
 pub fn look() -> Findings {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
         .into();
     let mut findings = Findings::default();
-    match fetch::<FirmwareIndex>(&agent, FIRMWARE) {
-        Ok(index) => findings.firmware = Some(plain(&index.version).to_owned()),
-        Err(error) => findings.errors.push(format!("Firmware check: {error}")),
+    for (model, url) in FIRMWARE {
+        match fetch::<FirmwareIndex>(&agent, url) {
+            Ok(index) => {
+                let version = plain(&index.version).to_owned();
+                findings.firmware.push((model, version));
+            }
+            Err(error) => findings.errors.push(format!("Firmware check: {error}")),
+        }
     }
     match fetch::<Feed>(&agent, NEWS) {
         Ok(feed) => findings.news = current(feed, &date::today()),
@@ -69,15 +97,11 @@ pub fn look() -> Findings {
     findings
 }
 
-/// Text notifications meant for this headset that have not expired.
+/// Text notifications that have not expired.
 fn current(feed: Feed, today: &str) -> Vec<News> {
     let entries = feed.notifications.into_iter();
     entries
         .filter(|entry| entry.created_at.as_str() <= today && today <= entry.expires_at.as_str())
-        .filter(|entry| match &entry.target_models {
-            Some(models) => models.iter().any(|model| model == MODEL),
-            None => true,
-        })
         .filter_map(|entry| {
             Some(News {
                 id: format!("news-{}", entry.id),
@@ -87,6 +111,7 @@ fn current(feed: Feed, today: &str) -> Vec<News> {
                     .link
                     .filter(|link| link.starts_with("https://"))
                     .unwrap_or_default(),
+                models: entry.target_models,
             })
         })
         .collect()
@@ -123,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn only_current_news_for_this_model_is_kept() {
+    fn only_current_news_is_kept_and_knows_its_models() {
         let entry = |id: u32, text: &str, until: &str, models: &str| {
             format!(
                 r#"{{"id":{id},"type":"text","text":{text},"link":"https://www.audeze.com/","imageUrl":null,
@@ -133,14 +158,24 @@ mod tests {
         let entries = [
             entry(1, r#""For everyone""#, "2026 12 31", "null"),
             entry(2, r#""For us""#, "2026 12 31", r#"["MaxwellANC"]"#),
-            entry(3, r#""For others""#, "2026 12 31", r#"["Maxwell"]"#),
+            entry(
+                3,
+                r#""For others""#,
+                "2026 12 31",
+                r#"["Maxwell","Maxwell2"]"#,
+            ),
             entry(4, r#""Over""#, "2026 12 25", "null"),
             entry(5, "null", "2026 12 31", "null"),
         ];
         let feed = format!(r#"{{"notifications":[{}]}}"#, entries.join(","));
         let news = current(serde_json::from_str(&feed).unwrap(), "2026 12 26");
-        let texts: Vec<_> = news.iter().map(|item| item.text.as_str()).collect();
-        assert_eq!(texts, ["For everyone", "For us"]);
+        let texts = |model| -> Vec<_> {
+            let news = news.iter().filter(|item| item.is_for(model));
+            news.map(|item| item.text.as_str()).collect()
+        };
+        assert_eq!(texts(Model::Maxwell2Anc), ["For everyone", "For us"]);
+        assert_eq!(texts(Model::Maxwell2), ["For everyone", "For others"]);
+        assert_eq!(texts(Model::Maxwell), ["For everyone", "For others"]);
         assert_eq!(news[0].date, "01 Dec 2026");
     }
 }

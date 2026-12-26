@@ -79,7 +79,7 @@ export component SoundPage inherits Rectangle {
             Tile {
                 horizontal-stretch: 1;
                 gap: 48px;
-                VerticalLayout {
+                if Headset.has-anc: VerticalLayout {
                     spacing: 5px;
                     ItemDescriptionText {
                         text: "Active Noise Cancellation (ANC)";

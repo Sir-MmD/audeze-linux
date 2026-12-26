@@ -1,5 +1,7 @@
 //! What the headset can report and be told.
 
+use crate::device::Device;
+
 pub const MIX_MAX: u8 = 20;
 pub const VOICE_PROMPT_MAX: u8 = 15;
 pub const GAIN_LIMIT: i8 = 12;
@@ -99,6 +101,8 @@ pub enum Link {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub link: Link,
+    /// What the link goes through.
+    pub device: Option<Device>,
     pub battery: Option<u8>,
     pub mic_muted: Option<bool>,
     /// 0 is all game, 20 is all chat.
@@ -133,6 +137,7 @@ impl State {
     pub fn without_headset(&self, link: Link) -> Self {
         Self {
             link,
+            device: self.device,
             dongle_fw: self.dongle_fw.clone(),
             ..Self::default()
         }

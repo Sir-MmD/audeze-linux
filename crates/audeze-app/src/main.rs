@@ -2,7 +2,7 @@ use audeze_app::{Options, instance, run};
 use std::process::ExitCode;
 
 const HELP: &str = "\
-Settings app for the Audeze Maxwell 2 ANC headset
+Settings app for Audeze Maxwell headsets
 
 Usage: audeze-app [--demo] [--hidden]
 

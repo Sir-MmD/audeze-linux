@@ -74,7 +74,7 @@ export component SettingsPage inherits Rectangle {
                                 name: "Headset";
                                 value: Headset.headset-firmware;
                             }
-                            VersionRow {
+                            if !Headset.wired: VersionRow {
                                 name: "Dongle";
                                 value: Headset.dongle-firmware;
                             }
@@ -82,7 +82,7 @@ export component SettingsPage inherits Rectangle {
                                 available: true;
                                 value: Headset.new-firmware + " Available";
                             }
-                            if Headset.has-dongle && !Headset.connected: VerticalLayout {
+                            if Headset.has-dongle && !Headset.wired && !Headset.connected: VerticalLayout {
                                 spacing: 16px;
                                 Line { }
                                 HorizontalLayout {
@@ -103,7 +103,7 @@ export component SettingsPage inherits Rectangle {
                                     AudLinkButton {
                                         text: "View";
                                         clicked => {
-                                            Platform.open-url("https://www.audeze.com/pages/maxwell-2-anc-firmware-changelogs");
+                                            Platform.open-url(Headset.change-logs);
                                         }
                                     }
                                 }

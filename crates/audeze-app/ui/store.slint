@@ -9,6 +9,12 @@ export global Headset {
     out property <bool> has-dongle: root.link == Link.connected || root.link == Link.no-headset
         || root.link == Link.stuck;
 
+    in property <string> name;
+    // Connected by a USB cable, without a dongle.
+    in property <bool> wired;
+    in property <bool> has-anc: true;
+    in property <string> change-logs;
+
     // -1 stands for "not known yet".
     in property <int> battery: -1;
     in property <bool> mic-known;

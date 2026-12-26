@@ -1,103 +1,103 @@
+<div align="center">
+
+<img src="assets/free/icon.png" width="96" alt="">
+
 # Audeze Linux
 
-An unofficial Linux app for the settings of the **Audeze Maxwell 2 ANC** headset, written in
-Rust with [Slint](https://slint.dev). It follows the layout of Audeze's Windows app.
+**Unofficial Linux app for Audeze Maxwell headsets**
 
-> This project is not made, supported or approved by Audeze. "Audeze" and "Maxwell" are
-> trademarks of their owner. Use it at your own risk.
+[![Release](https://img.shields.io/github/v/release/Sir-MmD/audeze-linux)](https://github.com/Sir-MmD/audeze-linux/releases/latest)
+[![Licence](https://img.shields.io/github/license/Sir-MmD/audeze-linux)](LICENSE)
 
 ![The Sound page](docs/sound.png)
 
-| | |
+</div>
+
+| Equalizer | Product settings |
 | --- | --- |
 | ![The Equalizer page](docs/equalizer.png) | ![The Product Settings page](docs/settings.png) |
 
-## What it does
+## Features
 
-- **Sound:** game/chat mix, sidetone, noise cancelling and the microphone's noise filter
-- **Equalizer:** the built-in presets and four custom ones, which can be named, saved to a
-  file and loaded again
-- **Product settings:** automatic shutdown, volume of the voice prompts, firmware versions,
-  factory reset
-- Battery, microphone and connection status, also when you change something on the headset
-- System tray, start at boot (hidden in the tray if you like), light and dark theme
+- **Sound:** game/chat mix, sidetone, active noise cancelling and transparency, microphone noise filter
+- **Equalizer:** six presets and four custom 10-band curves that you can name, save and load
+- **Headset:** automatic shutdown, voice prompt volume, dongle pairing, factory reset
+- **Status:** battery, microphone, connection, and a notice when there is new firmware
+- **Desktop:** system tray, start at boot (hidden if you like), light and dark theme
+- Follows changes you make on the headset itself, and uses the layout of Audeze's Windows app
 
-## Supported hardware
+## Supported headsets
 
-Only the **Maxwell 2 ANC with the Xbox USB dongle** (USB ID `3329:4ba8`). Other Maxwell
-models speak a different protocol or are untested. Run `lsusb` to see which dongle you have.
+| Headset | Connection | USB ID | Status |
+| --- | --- | --- | :---: |
+| **Maxwell 2 ANC** | Xbox dongle | `3329:4ba8` | ✅ |
+| | PlayStation dongle | `3329:4ba9` | ☑️ |
+| | USB cable (PlayStation) | `3329:4baa` | ☑️ |
+| | USB cable (Xbox) | `3329:4bae` | ❔ |
+| **Maxwell 2** | Xbox dongle | `3329:4b28` | ☑️ |
+| | PlayStation dongle | `3329:4b29` | ☑️ |
+| | USB cable (PlayStation) | `3329:4b2a` | ❔ |
+| | USB cable (Xbox) | `3329:4b2e` | ☑️ |
+| **Maxwell** | Xbox dongle | `3329:4b18` | ☑️ |
+| | PlayStation dongle | `3329:4b19` | ☑️ |
+| | USB cable (PlayStation) | `3329:4b1a` | ☑️ |
+| | USB cable (Xbox) | `3329:4b1e` | ☑️ |
+
+✅ tested with this app<br>
+☑️ not tested with this app yet, but other projects use the same commands on this device<br>
+❔ should work, but nobody has confirmed it
+
+`lsusb` shows your USB ID. If yours is not marked ✅, please
+[tell us how it went](https://github.com/Sir-MmD/audeze-linux/issues). Noise cancelling is only there
+on the ANC model. Bluetooth and other Audeze headsets (Mobius, Penrose and so on) are not supported.
 
 ## Install
 
-### Arch Linux
+**Arch Linux**
 
     git clone https://github.com/Sir-MmD/audeze-linux
-    cd audeze-linux/packaging
-    makepkg -si
+    cd audeze-linux/packaging && makepkg -si
 
-### Other distributions
+**Other distributions** (64-bit x86, from Ubuntu 22.04, Debian 12 or anything newer): download the archive
+from the [latest release](https://github.com/Sir-MmD/audeze-linux/releases/latest), then
 
-You need Rust 1.95 or newer, a C compiler, `pkg-config` and the development files of
-fontconfig. The app was only tested on Arch Linux with KDE Plasma.
+    tar xf audeze-linux-*.tar.gz
+    cd audeze-linux-*/ && sudo ./install.sh
 
-    git clone https://github.com/Sir-MmD/audeze-linux
-    cd audeze-linux
+**From source:** you need Rust 1.95, a C compiler, `pkg-config` and the development files of fontconfig.
+
     cargo build --release --locked -p audeze-app
-    sudo install -Dm755 target/release/audeze-app -t /usr/local/bin
-    sudo install -Dm644 packaging/audeze-app.desktop -t /usr/local/share/applications
-    sudo install -Dm644 assets/free/icon.png /usr/local/share/icons/hicolor/256x256/apps/audeze-app.png
-    sudo install -Dm644 packaging/70-audeze-app.rules -t /etc/udev/rules.d
-    sudo udevadm control --reload
+    sudo packaging/install.sh
 
-**After installing, unplug the dongle and plug it back in.** The USB rules give you access to
-the headset's settings, and they only apply to a newly connected dongle.
-
-## Two outputs: Game and Chat
-
-With the USB rules and PipeWire, the headset shows up as two outputs. Send games and music to
-**Game** and voice chat to **Chat**, and the Game/Chat Mix sets the balance between them. If you
-do not need that, use Game for everything and leave the mix in the middle.
-
-If you hear nothing, first check that the headset is the selected output in your sound settings.
+Afterwards, **unplug the dongle and plug it back in**, so that the new USB rules apply.
+`install.sh --uninstall` removes everything again.
 
 ## Good to know
 
-- Firmware cannot be installed with this app. It only tells you if there is a newer version.
-- When it starts, the app downloads two public files from Audeze's servers: the newest
-  firmware version and the news for this headset. It sends nothing about you or your headset.
-- Only one program at a time can control the headset.
-- Settings are in `~/.config/audeze-linux/settings.json`. "Start at Boot" creates
-  `~/.config/autostart/audeze-app.desktop`.
-- `audeze-app --demo` shows the app with a simulated headset.
+- **Game and Chat** appear as two outputs. Send voice chat to Chat and everything else to Game, and
+  the mix sets the balance. No sound? Check that the headset is the selected output.
+- Firmware cannot be installed with this app. For the first Maxwell, it does not check for new versions either.
+- At start, the app downloads public files with firmware versions and news from Audeze's servers. It sends
+  nothing about you or your headset.
+- `audeze-app --demo` shows the app without a headset.
 
 ## Development
 
-    cargo run -p audeze-app -- --demo
-    cargo test --workspace
+`crates/maxwell-core` is the protocol, with a simulated headset. `crates/audeze-app` is the app, with its
+interface in `ui/`. Run `cargo test --workspace` before you send a change. With the app closed, this tests
+every setting on a real headset and restores it afterwards:
 
-| Path | What |
-| --- | --- |
-| `crates/maxwell-core` | The headset's protocol, the USB connection and a simulated headset |
-| `crates/audeze-app` | The app: `ui/` is the interface, `src/controller.rs` connects it to the headset |
-| `assets/free` | Icons, pictures and fonts |
-| `packaging` | USB rules, launcher and Arch package |
+    cargo run -p maxwell-core --example check -- FOLDER
 
-- `cargo run -p maxwell-core --example status` prints what the headset reports and changes nothing.
-- `cargo run -p maxwell-core --example check -- FOLDER` changes every setting a little, reads it
-  back, and restores what was there. The old settings are kept in `FOLDER/before.txt`.
-- `cargo run -p audeze-app --example shots -- FOLDER` saves a picture of every screen.
+## Credits and licence
 
-Close the app before you use `status` or `check`.
+Copyright © 2026 Sir-MmD, [GPL-3.0-or-later](LICENSE).
 
-## Licence and credits
+This would not exist without [AudezeOverlay](https://github.com/temdah/AudezeOverlay) and
+[audezeforlinux](https://github.com/junaydirfan/audezeforlinux) (both MIT), whose protocol work it builds on,
+and the notes in [HeadsetControl](https://github.com/Sapd/HeadsetControl). Icons are from
+[Lucide](https://lucide.dev), fonts are Urbanist and Michroma, and the interface uses
+[Slint](https://slint.dev). [NOTICE](NOTICE) has the details.
 
-Copyright © 2026 Sir-MmD. Licensed under the [GNU General Public License](LICENSE), version 3
-or later.
-
-- The packet layouts were learned from [AudezeOverlay](https://github.com/temdah/AudezeOverlay)
-  (MIT).
-- Icons are from [Lucide](https://lucide.dev) (ISC and MIT). The fonts are Urbanist and Michroma
-  (SIL Open Font License).
-- The interface is made with [Slint](https://slint.dev) (GPLv3).
-
-[NOTICE](NOTICE) has the details. The repository contains no artwork, fonts or code from Audeze.
+This project is not made, supported or approved by Audeze. "Audeze" and "Maxwell" are trademarks of their
+owner. The repository contains no artwork, fonts or code from Audeze. Use it at your own risk.

@@ -1,6 +1,9 @@
-//! Finding and talking to the dongle through the kernel's hidraw interface.
+//! Finding and talking to a headset or its dongle through the kernel's hidraw interface.
 
-use crate::proto::REPORT_IN;
+use crate::{
+    device::{Device, VENDOR},
+    proto::REPORT_IN,
+};
 use rustix::{
     fs::{FlockOperation, flock},
     io::Errno,
@@ -12,8 +15,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `HID_ID` of the Maxwell 2 ANC's Xbox dongle: USB, vendor 3329, product 4ba8.
-const HID_ID: &str = "0003:00003329:00004BA8";
+const CLASS: &str = "/sys/class/hidraw";
 /// Start of the vendor collection (usage page ff13) in the report descriptor. The
 /// interface number is no help: it is 5 with a headset connected and 0 without.
 const CONTROL_COLLECTION: [u8; 5] = [0x06, 0x13, 0xff, 0x09, 0x01];
@@ -23,6 +25,11 @@ pub trait Transport: Send {
     fn write(&mut self, report: &[u8]) -> io::Result<()>;
     /// An empty mailbox is a report whose length byte is 0, not an error.
     fn read(&mut self) -> io::Result<[u8; 64]>;
+    fn device(&self) -> Device;
+    /// Whether the headset may be reachable through another device as well.
+    fn has_alternative(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug)]
@@ -32,11 +39,20 @@ pub enum OpenError {
     Busy,
 }
 
-pub struct Dongle(File);
+pub struct Port {
+    file: File,
+    device: Device,
+}
 
-impl Dongle {
-    pub fn open() -> Result<Self, OpenError> {
-        let path = find(Path::new("/sys/class/hidraw")).ok_or(OpenError::NotFound)?;
+impl Port {
+    /// Opens a dongle or a wired headset. `skip` is how many devices to pass over, for
+    /// when there was no headset behind those: with a cable plugged in there are two.
+    pub fn open(skip: usize) -> Result<Self, OpenError> {
+        let mut found = find(Path::new(CLASS));
+        if found.is_empty() {
+            return Err(OpenError::NotFound);
+        }
+        let (path, device) = found.swap_remove(skip % found.len());
         let file =
             File::options()
                 .read(true)
@@ -49,36 +65,53 @@ impl Dongle {
         // Replies carry no request number, so two programs would steal each
         // other's answers.
         flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|_| OpenError::Busy)?;
-        Ok(Self(file))
+        Ok(Self { file, device })
     }
 }
 
-fn find(class: &Path) -> Option<PathBuf> {
-    let mut names: Vec<_> = std::fs::read_dir(class)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.file_name())
-        .collect();
-    names.sort();
-    names
-        .into_iter()
-        .find(|name| {
-            let device = class.join(name).join("device");
-            let is_dongle = std::fs::read_to_string(device.join("uevent"))
-                .is_ok_and(|text| text.lines().any(|line| line == format!("HID_ID={HID_ID}")));
-            is_dongle
-                && std::fs::read(device.join("report_descriptor")).is_ok_and(|descriptor| {
-                    descriptor
-                        .windows(CONTROL_COLLECTION.len())
-                        .any(|window| window == CONTROL_COLLECTION)
-                })
+/// Every known device with a control interface, dongles first.
+fn find(class: &Path) -> Vec<(PathBuf, Device)> {
+    let entries = std::fs::read_dir(class).into_iter().flatten().flatten();
+    let mut found: Vec<_> = entries
+        .filter_map(|entry| {
+            let folder = entry.path().join("device");
+            let uevent = std::fs::read_to_string(folder.join("uevent")).ok()?;
+            let device = uevent.lines().find_map(identify)?;
+            let descriptor = std::fs::read(folder.join("report_descriptor")).ok()?;
+            descriptor
+                .windows(CONTROL_COLLECTION.len())
+                .any(|window| window == CONTROL_COLLECTION)
+                .then(|| (Path::new("/dev").join(entry.file_name()), device))
         })
-        .map(|name| Path::new("/dev").join(name))
+        .collect();
+    found.sort_by(|(path, device), (other_path, other)| {
+        (device.wired, path).cmp(&(other.wired, other_path))
+    });
+    found
 }
 
-impl Transport for Dongle {
+/// Reads a line like `HID_ID=0003:00003329:00004BA8`: bus (3 is USB), vendor, product.
+fn identify(line: &str) -> Option<Device> {
+    let mut numbers = line
+        .strip_prefix("HID_ID=")?
+        .split(':')
+        .map(|number| u32::from_str_radix(number, 16).ok());
+    let (bus, vendor, product) = (numbers.next()??, numbers.next()??, numbers.next()??);
+    (bus == 3 && vendor == u32::from(VENDOR))
+        .then(|| Device::from_product(product.try_into().ok()?))?
+}
+
+impl Transport for Port {
     fn write(&mut self, report: &[u8]) -> io::Result<()> {
-        self.0.write_all(report)
+        self.file.write_all(report)
+    }
+
+    fn device(&self) -> Device {
+        self.device
+    }
+
+    fn has_alternative(&self) -> bool {
+        find(Path::new(CLASS)).len() > 1
     }
 
     fn read(&mut self) -> io::Result<[u8; 64]> {
@@ -87,7 +120,7 @@ impl Transport for Dongle {
         buffer[0] = REPORT_IN;
         // SAFETY: HIDIOCGINPUT(64) reads the report ID from the first byte and
         // writes at most the 64 bytes its opcode encodes back into the buffer.
-        match unsafe { ioctl(&self.0, Updater::<GET_INPUT, _>::new(&mut buffer)) } {
+        match unsafe { ioctl(&self.file, Updater::<GET_INPUT, _>::new(&mut buffer)) } {
             Ok(()) => Ok(buffer),
             Err(Errno::INTR) => Ok([0; 64]),
             Err(error) => Err(error.into()),
@@ -109,12 +142,26 @@ mod tests {
             std::fs::write(device.join("report_descriptor"), descriptor).unwrap();
         };
         let control = [&[0x05, 0x0c, 0xc0][..], &CONTROL_COLLECTION].concat();
+        let found = || -> Vec<(PathBuf, u16)> {
+            let found = find(&root).into_iter();
+            found.map(|(path, device)| (path, device.product)).collect()
+        };
         node("hidraw0", "0003:0000046D:0000C547", &control);
-        node("hidraw1", HID_ID, &[0x05, 0x0c, 0xc0]);
-        assert_eq!(find(&root), None);
-        node("hidraw2", HID_ID, &control);
-        assert_eq!(find(&root), Some("/dev/hidraw2".into()));
+        node("hidraw1", "0003:00003329:00004BA8", &[0x05, 0x0c, 0xc0]);
+        node("hidraw2", "0005:00003329:00004BA8", &control);
+        node("hidraw3", "0003:00003329:00004BA7", &control);
+        assert_eq!(found(), []);
+        node("hidraw4", "0003:00003329:00004BAE", &control);
+        node("hidraw5", "0003:00003329:00004BA8", &control);
+        assert_eq!(
+            found(),
+            [
+                ("/dev/hidraw5".into(), 0x4ba8),
+                ("/dev/hidraw4".into(), 0x4bae)
+            ],
+            "a dongle comes before a cable"
+        );
         std::fs::remove_dir_all(&root).unwrap();
-        assert_eq!(find(&root), None);
+        assert_eq!(found(), []);
     }
 }

@@ -1,11 +1,14 @@
 //! Checks every setting on a real headset: notes them all, changes each one a
 //! little, reconnects to read them back, then restores and verifies the originals.
-//! `cargo run -p maxwell-core --example check -- FOLDER [--simulated]`
+//! `cargo run -p maxwell-core --example check -- FOLDER [--simulated [PRODUCT]]`
 //!
 //! FOLDER gets `before.txt`, which tells how to restore by hand if this is cut short.
 //! Pairing and factory reset are left alone.
 
-use maxwell_core::{sim::SimHeadset, *};
+use maxwell_core::{
+    sim::{Registers, SimHeadset},
+    *,
+};
 use std::{
     fs,
     path::PathBuf,
@@ -26,7 +29,7 @@ impl Session {
             let _ = tx.send(event);
         };
         let handle = match simulated.cloned() {
-            Some(headset) => Handle::with_opener(move || Ok(headset.connect()), report),
+            Some(headset) => Handle::with_opener(move |_| Ok(headset.connect()), report),
             None => Handle::start(report),
         };
         Self { handle, events }
@@ -85,7 +88,11 @@ impl Session {
 fn read(simulated: Option<&SimHeadset>) -> Option<State> {
     let (state, _) = Session::open(simulated).listen(Duration::from_secs(8));
     state.filter(|state| {
-        state.link == Link::Connected && settings(state).iter().all(|(_, value)| value != "None")
+        let anc = state.device.is_some_and(|device| device.model.has_anc());
+        state.link == Link::Connected
+            && settings(state)
+                .iter()
+                .all(|(name, value)| value != "None" || (name == "noise cancelling" && !anc))
     })
 }
 
@@ -124,13 +131,12 @@ fn nudge(value: u8, max: u8) -> u8 {
 /// The changes to make, and the ones that undo them.
 fn plan(before: &State) -> Option<(Vec<Command>, Vec<Command>)> {
     let (sidetone, level) = (before.sidetone?, before.sidetone_level?);
-    let (anc, filter, index) = (before.anc?, before.filter?, before.eq_index?);
+    let (filter, index) = (before.filter?, before.eq_index?);
     let (mix, auto_off, voice) = (before.mix?, before.auto_off?, before.voice_prompt?);
     let mut change = vec![
         Command::Mix(nudge(mix, 20)),
         Command::SidetoneLevel(nudge(level, before.sidetone_max?)),
         Command::Sidetone(!sidetone),
-        Command::Anc(if anc == Anc::On { Anc::Off } else { Anc::On }),
         Command::Filter(if filter == Filter::Low {
             Filter::Off
         } else {
@@ -144,11 +150,18 @@ fn plan(before: &State) -> Option<(Vec<Command>, Vec<Command>)> {
         Command::Mix(mix),
         Command::SidetoneLevel(level),
         Command::Sidetone(sidetone),
-        Command::Anc(anc),
         Command::Filter(filter),
         Command::AutoOff(auto_off),
         Command::VoicePrompt(voice),
     ];
+    if let Some(anc) = before.anc {
+        change.push(Command::Anc(if anc == Anc::On {
+            Anc::Off
+        } else {
+            Anc::On
+        }));
+        undo.push(Command::Anc(anc));
+    }
     // Gains are written in whole decibels, so only a whole one can be put back.
     let bands = before.eq_custom[3].as_ref()?;
     if let Some(band) = bands
@@ -185,12 +198,17 @@ fn differences(expected: &State, found: &State) -> usize {
 fn main() -> ExitCode {
     let mut arguments = std::env::args().skip(1);
     let Some(folder) = arguments.next().map(PathBuf::from) else {
-        eprintln!("usage: check FOLDER [--simulated]");
+        eprintln!("usage: check FOLDER [--simulated [PRODUCT]]");
         return ExitCode::FAILURE;
     };
-    let simulated = arguments
-        .any(|argument| argument == "--simulated")
-        .then(SimHeadset::default);
+    let simulated = (arguments.next().as_deref() == Some("--simulated")).then(|| {
+        let headset = SimHeadset::default();
+        if let Some(product) = arguments.next() {
+            let product = u16::from_str_radix(&product, 16).expect("a product ID like 4b18");
+            *headset.registers() = Registers::new(product);
+        }
+        headset
+    });
     let simulated = simulated.as_ref();
 
     println!("Reading the current settings");

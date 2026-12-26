@@ -1,6 +1,10 @@
 //! Packets, replies and the byte stream they arrive in. No device access here.
 
-use crate::model::*;
+use crate::{
+    curve,
+    device::{Device, Model},
+    model::*,
+};
 
 pub const REPORT_OUT: u8 = 6;
 pub const REPORT_IN: u8 = 7;
@@ -10,24 +14,82 @@ const PAYLOAD_MAX: usize = REPORT_LEN - 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    Dongle = 0x00,
-    Headset = 0x80,
+    /// The dongle itself. On a cable there is none.
+    Dongle,
+    Headset,
 }
 
-pub fn report(route: Route, packet: &[u8]) -> [u8; REPORT_LEN] {
-    assert!(packet.len() <= PAYLOAD_MAX, "packet does not fit a report");
-    let mut out = [0; REPORT_LEN];
-    out[0] = REPORT_OUT;
-    out[1] = packet.len() as u8;
-    out[2] = route as u8;
-    out[3..3 + packet.len()].copy_from_slice(packet);
-    out
+/// Marks reports that a dongle passes on. Anything else is for the device itself.
+pub const PASS_ON: u8 = 0x80;
+
+/// Splits a packet into as many reports as it needs.
+pub fn reports(device: Device, route: Route, packet: &[u8]) -> Vec<[u8; REPORT_LEN]> {
+    let pass_on = route == Route::Headset && !device.wired;
+    let pieces = packet.chunks(PAYLOAD_MAX);
+    pieces
+        .map(|piece| {
+            let mut out = [0; REPORT_LEN];
+            out[0] = REPORT_OUT;
+            out[1] = piece.len() as u8;
+            out[2] = if pass_on { PASS_ON } else { 0 };
+            out[3..3 + piece.len()].copy_from_slice(piece);
+            out
+        })
+        .collect()
 }
 
 fn request(payload: &[u8]) -> Vec<u8> {
-    let mut packet = vec![5, 0x5a, payload.len() as u8, 0];
+    let mut packet = vec![5, 0x5a];
+    packet.extend((payload.len() as u16).to_le_bytes());
     packet.extend_from_slice(payload);
     packet
+}
+
+/// Asks for a record in the headset's storage; `stored` finds it in the reply.
+pub fn read_stored(key: u16) -> Vec<u8> {
+    let [low, high] = key.to_le_bytes();
+    let [max_low, max_high] = 1000_u16.to_le_bytes();
+    request(&[0x0c, 0x0a, low, high, max_low, max_high])
+}
+
+/// The record in a reply to `read_stored`, if it is about this key.
+pub fn stored(frame: &[u8], key: u16) -> Option<&[u8]> {
+    let [low, high] = key.to_le_bytes();
+    let [
+        5,
+        0x5b,
+        _,
+        _,
+        0x0c,
+        0x0a,
+        0,
+        key_low,
+        key_high,
+        len_low,
+        len_high,
+        record @ ..,
+    ] = frame
+    else {
+        return None;
+    };
+    let len = u16::from_le_bytes([*len_low, *len_high]);
+    ([*key_low, *key_high] == [low, high] && record.len() == len as usize).then_some(record)
+}
+
+/// Audeze's app sends this before it stores something, to have room made for it.
+pub fn make_room(len: usize) -> Vec<u8> {
+    let [low, high] = (len as u16).to_le_bytes();
+    request(&[3, 0x0a, low, high])
+}
+
+pub fn write_stored(key: u16, record: &[u8]) -> Vec<u8> {
+    let [low, high] = key.to_le_bytes();
+    request(&[&[0x0d, 0x0a, low, high][..], record].concat())
+}
+
+/// Plays a filter record at once, without storing it.
+pub fn play_filters(record: &[u8]) -> Vec<u8> {
+    request(&[&[3, 0x0e, 0][..], record].concat())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -57,7 +119,16 @@ impl Query {
         }
     }
 
-    pub fn packet(self) -> Vec<u8> {
+    /// Whether there is anything to ask on this device.
+    pub fn exists_on(self, device: Device) -> bool {
+        match self {
+            Query::Anc => device.model.has_anc(),
+            Query::DongleFirmware => !device.wired,
+            _ => true,
+        }
+    }
+
+    pub fn packet(self, model: Model) -> Vec<u8> {
         request(&match self {
             Query::Mix => vec![0x83, 0x2c, 0x0b, 0],
             Query::Sidetone => vec![0x83, 0x2c, 0x07, 0],
@@ -68,7 +139,11 @@ impl Query {
             Query::MicMute => vec![1, 9, 0x22, 0],
             Query::VoicePrompt => vec![1, 9, 0x20, 0],
             Query::Anc => vec![0x30, 0x2e, 0x02],
+            Query::EqIndex if model.stores_curves() => vec![1, 9, 0, 0],
             Query::EqIndex => vec![0x30, 0x2e, 0x0d],
+            Query::EqBands(slot) if model.stores_curves() => {
+                return read_stored(curve::sliders_key(slot.min(CUSTOM_SLOTS - 1)));
+            }
             Query::EqBands(slot) => {
                 vec![
                     0x30,
@@ -85,6 +160,9 @@ impl Query {
 
     /// Whether `update` is the answer to this query.
     pub fn answered_by(self, update: &Update) -> bool {
+        if let (Query::EqBands(slot), Update::StoredBands(stored, _)) = (self, update) {
+            return slot == *stored;
+        }
         matches!(
             (self, update),
             (Query::Mix, Update::Mix(_))
@@ -107,9 +185,11 @@ impl Query {
     }
 }
 
-/// The packet for a command, or `None` if its values are out of range or, for an
-/// equalizer edit, the band has not been read from the headset yet.
+/// The packet for a command, or `None` if its values are out of range, this device
+/// does not have the setting or, for an equalizer edit, the band has not been read
+/// from the headset yet. Stored curves take more than a packet to edit; see `worker`.
 pub fn encode(command: &Command, state: &State) -> Option<(Route, Vec<u8>)> {
+    let device = state.device?;
     let set = |key: u8, value: u8| request(&[0, 9, key, 0, value]);
     let param = |key: u8, value: u8| request(&[0x82, 0x2c, key, 0, value]);
     let packet = match *command {
@@ -118,13 +198,17 @@ pub fn encode(command: &Command, state: &State) -> Option<(Route, Vec<u8>)> {
         Command::SidetoneLevel(level) => set(0x2c, in_range(level, state.sidetone_max?)?),
         Command::Filter(level) => set(0x24, level as u8),
         Command::VoicePrompt(level) => set(0x20, in_range(level, VOICE_PROMPT_MAX)?),
+        Command::Anc(_) if !device.model.has_anc() => return None,
         Command::Anc(mode) => request(&[0x30, 0x2e, 1, mode as u8]),
-        Command::EqSelect(index) => request(&[
-            0x30,
-            0x2e,
-            0x0c,
-            in_range(index, FACTORY_PRESETS + CUSTOM_SLOTS - 1)?,
-        ]),
+        Command::EqSelect(index) => {
+            let index = in_range(index, FACTORY_PRESETS + CUSTOM_SLOTS - 1)?;
+            if device.model.stores_curves() {
+                set(0, index + 1) // These count from 1.
+            } else {
+                request(&[0x30, 0x2e, 0x0c, index])
+            }
+        }
+        Command::EqGain { .. } if device.model.stores_curves() => return None,
         Command::EqGain { slot, band, gain } => {
             if !(-GAIN_LIMIT..=GAIN_LIMIT).contains(&gain) {
                 return None;
@@ -153,6 +237,7 @@ pub fn encode(command: &Command, state: &State) -> Option<(Route, Vec<u8>)> {
             let timer = [u8::from(seconds != 0), 0, low, high];
             request(&[&[0x82, 0x2c, 1, 0][..], &timer, &timer].concat())
         }
+        Command::PairDongle if device.wired => return None,
         Command::PairDongle => return Some((Route::Dongle, request(&[1, 0x11, 0xaa, 0]))),
         Command::FactoryReset => request(&[1, 0x11, 0x95, 0]),
     };
@@ -176,6 +261,11 @@ pub fn acknowledges(frame: &[u8], packet: &[u8]) -> Option<bool> {
             Some(key) if *key != packet[6] => None,
             _ => Some(frame[6] == 0),
         },
+        // What this one replies is not a status.
+        (3, 0x0a) => Some(true),
+        (3, 0x0e) => Some(frame[6] == 0),
+        (0x0d, 0x0a) if frame.get(7..9)? != &packet[6..8] => None,
+        (0x0d, 0x0a) => Some(frame[6] == 0),
         // Key first, then a status whose last byte sits at offset 8.
         _ if frame[6] != packet[6] => None,
         _ => Some(frame.get(8).is_none_or(|status| *status == 0)),
@@ -195,6 +285,8 @@ pub enum Update {
     Battery(u8),
     EqIndex(u8),
     EqBands([Band; BANDS]),
+    /// The same from a headset that stores curves, which also names the slot.
+    StoredBands(u8, [Band; BANDS]),
     AutoOff(u16),
     VoicePrompt(u8),
     Firmware(String),
@@ -216,6 +308,13 @@ pub fn decode(frame: &[u8]) -> Option<Update> {
         (1, 9, [0x2d, 0, 0, value]) if *value > 0 => Update::SidetoneMax(*value),
         (1, 9, [0x24, 0, 0, value]) => Update::Filter(Filter::from_wire(*value)?),
         (1, 9, [0x22, 0, 0, value @ (0 | 0xff)]) => Update::MicMute(*value == 0),
+        (1, 9, [0, 0, 0, value]) if (1..=FACTORY_PRESETS + CUSTOM_SLOTS).contains(value) => {
+            Update::EqIndex(*value - 1)
+        }
+        (0x0c, 0x0a, _) => (0..CUSTOM_SLOTS).find_map(|slot| {
+            let record = stored(frame, curve::sliders_key(slot))?;
+            Some(Update::StoredBands(slot, curve::read_sliders(record)?))
+        })?,
         (1, 9, [0x20, 0, 0, value]) if *value <= VOICE_PROMPT_MAX => Update::VoicePrompt(*value),
         (0x30, 0x2e, [0x02, 0, value]) => Update::Anc(Anc::from_wire(*value)?),
         (0x30, 0x2e, [0x0d, 0, value]) if *value < FACTORY_PRESETS + CUSTOM_SLOTS => {
@@ -382,6 +481,7 @@ mod tests {
 
     fn state() -> State {
         State {
+            device: Device::from_product(0x4ba8),
             sidetone_max: Some(31),
             eq_custom: [Some(std::array::from_fn(|i| Band {
                 id: i as u8,
@@ -492,7 +592,91 @@ mod tests {
             band: 0,
             gain: 1,
         };
-        assert_eq!(encode(&edit, &State::default()), None);
+        let unread = State {
+            eq_custom: Default::default(),
+            ..state()
+        };
+        assert_eq!(encode(&edit, &unread), None);
+        // A cable has no dongle to pair, and only one model cancels noise.
+        let with = |product| State {
+            device: Device::from_product(product),
+            ..state()
+        };
+        assert_eq!(encode(&Command::PairDongle, &with(0x4bae)), None);
+        assert_eq!(encode(&Command::Anc(Anc::On), &with(0x4b28)), None);
+        assert_eq!(encode(&edit, &with(0x4b18)), None);
+        assert!(!Query::Anc.exists_on(Device::from_product(0x4b28).unwrap()));
+        assert!(!Query::DongleFirmware.exists_on(Device::from_product(0x4bae).unwrap()));
+    }
+
+    /// Packets and replies in the protocol notes of audezeforlinux and HeadsetControl.
+    #[test]
+    fn headsets_with_stored_curves_have_their_own_packets() {
+        let state = State {
+            device: Device::from_product(0x4b19),
+            ..state()
+        };
+        let select = encode(&Command::EqSelect(6), &state).unwrap().1;
+        assert_eq!(select, hex("05 5a 05 00 00 09 00 00 07"));
+        assert_eq!(
+            acknowledges(&hex("05 5b 05 00 00 09 00 00 00"), &select),
+            Some(true)
+        );
+        let model = Model::Maxwell;
+        assert_eq!(Query::EqIndex.packet(model), hex("05 5a 04 00 01 09 00 00"));
+        assert_eq!(
+            decode(&hex("05 5b 06 00 01 09 00 00 00 0a")),
+            Some(Update::EqIndex(9))
+        );
+        assert_eq!(decode(&hex("05 5b 06 00 01 09 00 00 00 0b")), None);
+        assert_eq!(
+            Query::EqBands(0).packet(model),
+            hex("05 5a 06 00 0c 0a 00 ef e8 03")
+        );
+        assert_eq!(read_stored(0xe42c), hex("05 5a 06 00 0c 0a 2c e4 e8 03"));
+        assert_eq!(make_room(844), hex("05 5a 04 00 03 0a 4c 03"));
+
+        let gains = PRESETS[4].1;
+        let sliders = curve::new_sliders(&gains);
+        let mut reply = hex("05 5b c0 00 0c 0a 00 02 ef b9 00");
+        reply.extend(&sliders);
+        let Some(Update::StoredBands(2, bands)) = decode(&reply) else {
+            panic!("the curve of slot 2 is not read");
+        };
+        assert_eq!(bands.map(|band| band.gain_db()), gains);
+
+        let write = write_stored(0xef02, &sliders);
+        assert_eq!(write[..8], hex("05 5a bd 00 0d 0a 02 ef"));
+        for (reply, verdict) in [
+            ("05 5b 05 00 0d 0a 00 02 ef", Some(true)),
+            ("05 5b 05 00 0d 0a 01 02 ef", Some(false)),
+            ("05 5b 05 00 0d 0a 00 01 ef", None),
+        ] {
+            assert_eq!(acknowledges(&hex(reply), &write), verdict);
+        }
+        let play = play_filters(&curve::filters(&gains));
+        assert_eq!(play[..11], hex("05 5a 4f 03 03 0e 00 04 00 00 00"));
+        assert_eq!(
+            acknowledges(&hex("05 5b 03 00 03 0e 00"), &play),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn long_packets_are_split_and_routed() {
+        let packet = play_filters(&curve::filters(&[0; BANDS]));
+        let sent = |product, route| reports(Device::from_product(product).unwrap(), route, &packet);
+        let split = sent(0x4b18, Route::Headset);
+        assert_eq!(split.len(), 15);
+        let joined: Vec<u8> = split
+            .iter()
+            .flat_map(|report| report[3..3 + report[1] as usize].to_vec())
+            .collect();
+        assert_eq!(joined, packet);
+        assert_eq!(split[0][2], PASS_ON);
+        assert_eq!(sent(0x4b18, Route::Dongle)[0][2], 0);
+        // On a cable the headset is the device itself.
+        assert_eq!(sent(0x4b1e, Route::Headset)[0][2], 0);
     }
 
     #[test]
