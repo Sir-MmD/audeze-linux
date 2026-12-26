@@ -1,0 +1,33 @@
+# Builds from the folder this file is in: cd packaging && makepkg -si
+# If there is a private assets/vendor, the package contains it: do not share it then.
+pkgname=audeze-app
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Settings app for the Audeze Maxwell 2 ANC headset (unofficial)"
+arch=(x86_64)
+url='https://github.com/Sir-MmD/audeze-linux'
+license=(GPL-3.0-or-later)
+depends=(dbus fontconfig glibc hicolor-icon-theme libgcc libglvnd libxkbcommon wayland)
+makedepends=(cargo)
+optdepends=(
+  'pipewire-audio: separate Game and Chat outputs'
+  'xdg-desktop-portal: windows for loading and saving files'
+)
+options=(!debug !lto)
+
+build() {
+  cd "$startdir/.."
+  cargo build --release --locked -p audeze-app
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 target/release/audeze-app -t "$pkgdir/usr/bin"
+  install -Dm644 packaging/audeze-app.desktop -t "$pkgdir/usr/share/applications"
+  # The same choice as in crates/audeze-app/build.rs.
+  local art=free
+  if [[ -f assets/vendor/set.slint && ${AUDEZE_ART:-} != free ]]; then art=vendor; fi
+  install -Dm644 "assets/$art/icon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/audeze-app.png"
+  install -Dm644 packaging/70-audeze-app.rules -t "$pkgdir/usr/lib/udev/rules.d"
+  install -Dm644 NOTICE assets/free/lucide-LICENSE.txt assets/free/fonts/*-OFL.txt -t "$pkgdir/usr/share/licenses/audeze-app"
+}

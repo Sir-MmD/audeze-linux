@@ -1,0 +1,111 @@
+import { Theme } from "../theme.slint";
+import {
+    AudDial, AudSwitch, AudTextTitle, ItemButtonGroup, ItemDescriptionText, ItemHorizontalSlider, PageCaption
+} from "../controls.slint";
+import { Headset } from "../store.slint";
+
+// A tile with its content in the middle, on whole pixels.
+component Tile inherits Rectangle {
+    in property <length> gap;
+    in property <length> inset: 24px;
+    min-width: 280px;
+    border-radius: 8px;
+    background: Theme.color-tile;
+    column := VerticalLayout {
+        y: floor((parent.height - self.height) / 2px) * 1px;
+        height: self.preferred-height;
+        padding-left: root.inset;
+        padding-right: root.inset;
+        spacing: root.gap;
+        @children
+    }
+}
+
+export component SoundPage inherits Rectangle {
+    // The last of the three takes what is left over.
+    property <length> tile-width: floor((self.width - 2 * 24px - 2 * 12px) / 3px) * 1px;
+
+    VerticalLayout {
+        VerticalLayout {
+            padding: 24px;
+            PageCaption { text: "Sound"; }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: 24px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            Tile {
+                width: root.tile-width;
+                gap: 16px;
+                inset: 0;
+                AudTextTitle {
+                    height: 24px;
+                    text: "Game/Chat Mix";
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    AudDial {
+                        label: "Game/Chat Mix";
+                        left-label: "Game";
+                        right-label: "Chat";
+                        value: Headset.mix;
+                        moved(value) => { Headset.set-mix(value); }
+                    }
+                }
+            }
+            Tile {
+                width: root.tile-width;
+                gap: 48px;
+                AudSwitch {
+                    text: "Sidetone";
+                    hint: "Allows you to hear your own voice through the headset while using the microphone.";
+                    checked: Headset.sidetone;
+                    toggled(on) => { Headset.set-sidetone(on); }
+                }
+                ItemHorizontalSlider {
+                    name: "Sidetone Level";
+                    enabled: Headset.sidetone;
+                    text-value: floor(100 * Headset.sidetone-level / max(1, Headset.sidetone-max));
+                    text-from: "0";
+                    text-to: "100";
+                    maximum: Headset.sidetone-max;
+                    value: Headset.sidetone-level;
+                    moved(value) => { Headset.set-sidetone-level(value); }
+                }
+            }
+            Tile {
+                horizontal-stretch: 1;
+                gap: 48px;
+                VerticalLayout {
+                    spacing: 5px;
+                    ItemDescriptionText {
+                        text: "Active Noise Cancellation (ANC)";
+                        hint: "Reduces background noise while listening. \nTransparency mode lets outside sounds pass through.";
+                    }
+                    ItemButtonGroup {
+                        label: "Active Noise Cancellation (ANC)";
+                        model: ["On", "Off", "Transparency"];
+                        current-index: Headset.anc;
+                        selected(index) => { Headset.set-anc(index); }
+                    }
+                }
+                VerticalLayout {
+                    spacing: 5px;
+                    ItemDescriptionText {
+                        text: "FILTER - AI Noise Removal";
+                        hint: "Enhances voice clarity by removing background noise from the microphone signal.";
+                    }
+                    ItemButtonGroup {
+                        label: "FILTER - AI Noise Removal";
+                        model: ["Off", "Low", "High"];
+                        current-index: Headset.filter;
+                        selected(index) => { Headset.set-filter(index); }
+                    }
+                }
+            }
+        }
+    }
+}

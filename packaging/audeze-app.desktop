@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Audeze Linux
+GenericName=Headset Settings
+Comment=Change the settings of an Audeze Maxwell 2 ANC headset
+Exec=audeze-app
+Icon=audeze-app
+Terminal=false
+StartupWMClass=audeze-app
+Categories=Settings;HardwareSettings;
+Keywords=headset;headphones;equalizer;sidetone;anc;maxwell;

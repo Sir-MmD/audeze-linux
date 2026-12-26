@@ -1,0 +1,72 @@
+// Artwork that differs between the dark and light theme.
+
+import { Theme } from "theme.slint";
+
+export global Art {
+    out property <image> arrow-down: Theme.dark
+        ? @image-url("@art/dark/images/arrow-down.svg")
+        : @image-url("@art/light/images/arrow-down.svg");
+    out property <image> check: Theme.dark
+        ? @image-url("@art/dark/images/check.svg")
+        : @image-url("@art/light/images/check.svg");
+    out property <image> devices-no-device: Theme.dark
+        ? @image-url("@art/dark/images/devices/no_device.png")
+        : @image-url("@art/light/images/devices/no_device.png");
+    out property <image> dialog-error: Theme.dark
+        ? @image-url("@art/dark/images/dialog/error.svg")
+        : @image-url("@art/light/images/dialog/error.svg");
+    out property <image> dialog-success: Theme.dark
+        ? @image-url("@art/dark/images/dialog/success.svg")
+        : @image-url("@art/light/images/dialog/success.svg");
+    out property <image> dialog-warning: Theme.dark
+        ? @image-url("@art/dark/images/dialog/warning.svg")
+        : @image-url("@art/light/images/dialog/warning.svg");
+    out property <image> edit: Theme.dark
+        ? @image-url("@art/dark/images/edit.svg")
+        : @image-url("@art/light/images/edit.svg");
+    out property <image> other-bell: Theme.dark
+        ? @image-url("@art/dark/images/other/bell.svg")
+        : @image-url("@art/light/images/other/bell.svg");
+    out property <image> popups-close-hovered: Theme.dark
+        ? @image-url("@art/dark/images/popups/close_hovered.svg")
+        : @image-url("@art/light/images/popups/close_hovered.svg");
+    out property <image> popups-close-regular: Theme.dark
+        ? @image-url("@art/dark/images/popups/close_regular.svg")
+        : @image-url("@art/light/images/popups/close_regular.svg");
+    out property <image> status-battery-critical: Theme.dark
+        ? @image-url("@art/dark/images/status/battery/critical.svg")
+        : @image-url("@art/light/images/status/battery/critical.svg");
+    out property <image> status-battery-full: Theme.dark
+        ? @image-url("@art/dark/images/status/battery/full.svg")
+        : @image-url("@art/light/images/status/battery/full.svg");
+    out property <image> status-battery-low: Theme.dark
+        ? @image-url("@art/dark/images/status/battery/low.svg")
+        : @image-url("@art/light/images/status/battery/low.svg");
+    out property <image> status-battery-middle: Theme.dark
+        ? @image-url("@art/dark/images/status/battery/middle.svg")
+        : @image-url("@art/light/images/status/battery/middle.svg");
+    out property <image> status-connection-available: Theme.dark
+        ? @image-url("@art/dark/images/status/connection/available.svg")
+        : @image-url("@art/light/images/status/connection/available.svg");
+    out property <image> status-connection-not-connected: Theme.dark
+        ? @image-url("@art/dark/images/status/connection/not-connected.svg")
+        : @image-url("@art/light/images/status/connection/not-connected.svg");
+    out property <image> status-dongle: Theme.dark
+        ? @image-url("@art/dark/images/status/dongle.svg")
+        : @image-url("@art/light/images/status/dongle.svg");
+    out property <image> status-headset: Theme.dark
+        ? @image-url("@art/dark/images/status/headset.svg")
+        : @image-url("@art/light/images/status/headset.svg");
+    out property <image> status-microphone-off: Theme.dark
+        ? @image-url("@art/dark/images/status/microphone-off.svg")
+        : @image-url("@art/light/images/status/microphone-off.svg");
+    out property <image> status-microphone-on: Theme.dark
+        ? @image-url("@art/dark/images/status/microphone-on.svg")
+        : @image-url("@art/light/images/status/microphone-on.svg");
+    out property <image> status-no-connection: Theme.dark
+        ? @image-url("@art/dark/images/status/no-connection.svg")
+        : @image-url("@art/light/images/status/no-connection.svg");
+    out property <image> status-no-device: Theme.dark
+        ? @image-url("@art/dark/images/status/no-device.svg")
+        : @image-url("@art/light/images/status/no-device.svg");
+}

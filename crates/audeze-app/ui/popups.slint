@@ -1,0 +1,638 @@
+// The two drawers and every dialog, drawn over the pages below the title bar.
+
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Art } from "art.slint";
+import {
+    AudButton, AudButtonHidden, AudComboBox, AudLinkButton, AudProgressBar, AudSwitch, AudText, AudTextCaption,
+    CloseButton, ItemBadge
+} from "controls.slint";
+import { App, Dialog, Drawer, Headset, Notice, Outcome } from "store.slint";
+
+component Shade inherits Rectangle {
+    callback clicked();
+    background: #00000099;
+    TouchArea {
+        clicked => { root.clicked(); }
+        scroll-event(event) => { accept }
+    }
+}
+
+component DrawerPanel inherits Rectangle {
+    in property <bool> open;
+    in property <string> title;
+    in property <length> container-width;
+    in-out property <float> shown: root.open ? 1 : 0;
+    callback close();
+
+    animate shown { duration: 400ms; easing: ease-out-quad; }
+
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    x: root.container-width - root.shown * root.width;
+    visible: root.shown > 0;
+    background: Theme.color-popup-background;
+
+    // Clicks beside the controls must not reach the page behind.
+    TouchArea { }
+    CloseButton {
+        x: parent.width - self.width - 16px;
+        y: 18px;
+        clicked => { root.close(); }
+    }
+    AudTextCaption {
+        x: 16px;
+        y: 16px;
+        height: 24px;
+        text: root.title;
+        bold: true;
+        font-size: Theme.font-size-caption-large;
+    }
+    @children
+}
+
+component TitleText inherits AudText {
+    font-size: Theme.font-size-title;
+    color: Theme.color-text-highlighted;
+}
+
+component SettingsDrawer inherits DrawerPanel {
+    title: "App Settings";
+    width: 450px;
+
+    public function close-list() { schemes.open = false; }
+
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 64px;
+        spacing: 20px;
+        HorizontalLayout {
+            TitleText { text: "Color Scheme"; }
+            Rectangle { horizontal-stretch: 1; }
+            // The list itself is drawn last, above the rows that follow.
+            Rectangle {
+                width: 240px;
+                height: 33px;
+            }
+        }
+        HorizontalLayout {
+            TitleText { text: "App Version"; }
+            Rectangle { horizontal-stretch: 1; }
+            TitleText { text: App.version; }
+        }
+        HorizontalLayout {
+            TitleText { text: "Change Logs"; }
+            Rectangle { horizontal-stretch: 1; }
+            AudLinkButton {
+                text: "View";
+                clicked => { Platform.open-url("https://github.com/Sir-MmD/audeze-linux/releases"); }
+            }
+        }
+        AudSwitch {
+            text: "Close to System Tray";
+            checked: App.close-to-tray;
+            toggled(on) => { App.set-close-to-tray(on); }
+        }
+        AudSwitch {
+            text: "Start at Boot";
+            checked: App.start-at-boot;
+            toggled(on) => { App.set-start-at-boot(on); }
+        }
+        HorizontalLayout {
+            padding-left: 16px;
+            AudSwitch {
+                text: "Start Hidden in Tray";
+                enabled: App.start-at-boot;
+                checked: App.start-hidden;
+                toggled(on) => { App.set-start-hidden(on); }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 16px;
+            AudLinkButton {
+                text: "Licenses";
+                color: Theme.color-hint;
+                font-size: Theme.font-size;
+                clicked => { App.dialog = Dialog.licenses; }
+            }
+            AudLinkButton {
+                text: "Collect Logs";
+                color: Theme.color-hint;
+                font-size: Theme.font-size;
+                clicked => { App.save-logs(); }
+            }
+        }
+    }
+    if schemes.open: TouchArea {
+        clicked => { schemes.open = false; }
+    }
+    schemes := AudComboBox {
+        x: parent.width - self.width - 16px;
+        y: 64px;
+        width: 240px;
+        label: "Color Scheme";
+        model: ["System Default", "Light", "Dark"];
+        current-index: App.color-scheme;
+        selected(index) => { App.set-color-scheme(index); }
+    }
+}
+
+component NoticeCard inherits Rectangle {
+    in property <Notice> notice;
+
+    border-radius: 12px;
+    background: Theme.color-button-hidden-hovered;
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 5px;
+            if root.notice.new: Rectangle {
+                horizontal-stretch: 0;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.color-button-pressed;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    padding-top: 2px;
+                    padding-bottom: 2px;
+                    spacing: 4px;
+                    VerticalLayout {
+                        alignment: center;
+                        ItemBadge { }
+                    }
+                    AudTextCaption {
+                        text: "New";
+                        font-family: Theme.font;
+                    }
+                }
+            }
+            AudText {
+                text: root.notice.date;
+                font-size: Theme.font-size-caption-small;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            CloseButton {
+                clicked => { App.hide-notice(root.notice.id); }
+            }
+        }
+        AudText {
+            text: root.notice.text;
+            wrap: word-wrap;
+        }
+        if root.notice.link != "": HorizontalLayout {
+            alignment: end;
+            AudButton {
+                text: "Open";
+                clicked => { Platform.open-url(root.notice.link); }
+            }
+        }
+    }
+}
+
+component NotificationsDrawer inherits DrawerPanel {
+    title: "Notifications";
+    width: 352px;
+
+    if App.new-notices > 0: AudText {
+        x: 16px;
+        y: 48px;
+        text: App.new-notices + " new notification(s)";
+        font-size: Theme.font-size-caption-small;
+    }
+    if App.notices.length == 0: VerticalLayout {
+        alignment: center;
+        spacing: 0;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                width: 80px;
+                height: 80px;
+                source: Art.other-bell;
+            }
+        }
+        AudText {
+            text: "No Notifications";
+            color: Theme.color-hint;
+            font-size: Theme.font-size-caption-small;
+            horizontal-alignment: center;
+        }
+    }
+    if App.notices.length > 0: Flickable {
+        x: 16px;
+        y: App.new-notices > 0 ? 89px : 64px;
+        width: parent.width - 32px;
+        height: parent.height - self.y - 16px;
+        content-width: self.width;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            alignment: start;
+            spacing: 12px;
+            for notice in App.notices: NoticeCard { notice: notice; }
+        }
+    }
+}
+
+component DialogTitle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.layout-row-spacing-small;
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: root.icon;
+            }
+        }
+        AudTextCaption {
+            text: root.text;
+            bold: true;
+            font-size: Theme.font-size-title;
+        }
+    }
+}
+
+component DialogBody inherits TitleText { }
+
+component DialogParagraph inherits TitleText {
+    width: 552px;
+    wrap: word-wrap;
+}
+
+component DialogButtons {
+    in property <string> cancel-text: "Cancel";
+    in property <string> confirm-text: "Confirm";
+    callback cancel();
+    callback confirm();
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.layout-row-spacing-small;
+        if root.cancel-text != "": AudButtonHidden {
+            text: root.cancel-text;
+            clicked => { root.cancel(); }
+        }
+        if root.confirm-text != "": AudButton {
+            text: root.confirm-text;
+            clicked => { root.confirm(); }
+        }
+    }
+}
+
+// A dialog in the middle of the window. Escape cancels it, Enter confirms it.
+component DialogPanel inherits Rectangle {
+    in property <bool> closable: true;
+    // False if something inside wants the keyboard first.
+    in property <bool> takes-focus: true;
+    callback confirm();
+    public function close() { App.dialog = Dialog.none; }
+
+    accessible-role: groupbox;
+
+    width: max(600px, content.preferred-width);
+    height: max(176px, content.preferred-height);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.color-preset-hovered;
+    background: Theme.color-tile;
+
+    init => {
+        if (root.takes-focus) { keys.focus(); }
+    }
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.closable) { root.close(); }
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.confirm();
+                return accept;
+            }
+            reject
+        }
+        content := VerticalLayout {
+            padding: 24px;
+            spacing: 32px;
+            alignment: space-between;
+            @children
+        }
+    }
+}
+
+component MessageDialog inherits DialogPanel {
+    confirm => { root.close(); }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle {
+            text: App.message-title;
+            has-icon: true;
+            icon: App.message-outcome == Outcome.success ? Art.dialog-success
+                : App.message-outcome == Outcome.warning ? Art.dialog-warning : Art.dialog-error;
+        }
+        DialogBody { text: App.message-text; }
+    }
+    DialogButtons {
+        cancel-text: "";
+        confirm => { root.close(); }
+    }
+}
+
+component ResetEqDialog inherits DialogPanel {
+    confirm => {
+        root.close();
+        Headset.reset-eq();
+    }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle { text: "Reset Equalizer"; }
+        DialogBody { text: "All frequencies will be set to 0 dB"; }
+    }
+    DialogButtons {
+        cancel => { root.close(); }
+        confirm => { root.confirm(); }
+    }
+}
+
+component RenameEqDialog inherits DialogPanel {
+    takes-focus: false;
+    confirm => {
+        root.close();
+        Headset.rename-eq(App.rename-slot, name.text);
+    }
+    init => {
+        name.text = Headset.eq-names[App.rename-slot];
+        name.focus();
+        name.select-all();
+    }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle { text: "Preset Rename"; }
+        field := Rectangle {
+            border-radius: Theme.control-radius;
+            border-width: 1px;
+            border-color: name.has-focus ? Theme.text-input-border-color-active
+                : area.has-hover ? Theme.text-input-border-color-hovered : Theme.text-input-border-color;
+            background: area.has-hover ? Theme.text-input-background-color-hovered : Theme.text-input-background-color;
+            area := TouchArea {
+                mouse-cursor: text;
+                clicked => { name.focus(); }
+            }
+            HorizontalLayout {
+                HorizontalLayout {
+                    padding: 6px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    AudText { text: "EQ " + (App.rename-slot + 1) + " -"; }
+                }
+                Rectangle {
+                    width: 1px;
+                    background: field.border-color;
+                }
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Rectangle {
+                        clip: true;
+                        name := TextInput {
+                            single-line: true;
+                            vertical-alignment: center;
+                            color: Theme.text-input-text-color;
+                            selection-background-color: Theme.color-text-disabled;
+                            selection-foreground-color: Theme.color-text-highlighted;
+                            font-family: Theme.font;
+                            font-size: Theme.font-size;
+                        }
+                        if name.text == "": Text {
+                            x: 0;
+                            text: "Enter name";
+                            color: Theme.text-input-placeholder-color;
+                            font-family: Theme.font;
+                            font-size: Theme.font-size;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    DialogButtons {
+        cancel => { root.close(); }
+        confirm => { root.confirm(); }
+    }
+}
+
+component FactoryResetDialog inherits DialogPanel {
+    property <int> elapsed: -1;
+    property <bool> running: root.elapsed >= 0;
+    closable: !root.running;
+    confirm => {
+        if (!root.running) {
+            root.elapsed = 0;
+            Headset.factory-reset();
+        }
+    }
+    Timer {
+        running: root.running;
+        interval: 1s;
+        triggered => {
+            if (root.elapsed >= 15) {
+                root.close();
+            } else {
+                root.elapsed += 1;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle { text: "Factory Reset"; }
+        DialogBody { text: "This will remove all personal configurations. This cannot be reversed."; }
+    }
+    if root.running: AudProgressBar { progress: root.elapsed / 15; }
+    if !root.running: DialogButtons {
+        cancel => { root.close(); }
+        confirm => { root.confirm(); }
+    }
+}
+
+enum PairStep { proceed, confirm-blink, confirm-pair, wait-pair, success, error }
+
+component PairDongleDialog inherits DialogPanel {
+    property <PairStep> step: proceed;
+    property <int> elapsed;
+
+    confirm => {
+        if (root.step == PairStep.success) {
+            root.close();
+        } else if (root.step == PairStep.error) {
+            root.step = PairStep.proceed;
+        } else if (root.step == PairStep.confirm-pair) {
+            Headset.pair-dongle();
+            root.elapsed = 0;
+            root.step = PairStep.wait-pair;
+        } else if (root.step != PairStep.wait-pair) {
+            if (Headset.connected) {
+                root.step = PairStep.success;
+            } else {
+                Headset.pair-dongle();
+                root.step = root.step == PairStep.proceed ? PairStep.confirm-blink : PairStep.confirm-pair;
+            }
+        }
+    }
+    Timer {
+        running: root.step == PairStep.wait-pair;
+        interval: 1s;
+        triggered => {
+            if (Headset.connected) {
+                root.step = PairStep.success;
+            } else if (root.elapsed >= 30) {
+                root.step = PairStep.error;
+            } else {
+                root.elapsed += 1;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle {
+            text: root.step == PairStep.success ? "Dongle Pairing Complete"
+                : root.step == PairStep.error ? "Dongle Pairing Failed" : "Pair Dongle";
+            has-icon: root.step == PairStep.success || root.step == PairStep.error;
+            icon: root.step == PairStep.success ? Art.dialog-success : Art.dialog-error;
+        }
+        if root.step == PairStep.wait-pair: VerticalLayout {
+            padding-top: 16px;
+            AudProgressBar { progress: root.elapsed / 30; }
+        }
+        if root.step != PairStep.wait-pair: DialogParagraph {
+            text: root.step == PairStep.proceed
+                ? "Verify that the headset is powered on and unplugged and that the dongle is connected to the PC, then click Confirm."
+                : root.step == PairStep.confirm-blink ? "Confirm the status indicator on the dongle is blinking."
+                : root.step == PairStep.confirm-pair ? "Triple-tap the power button on the headset."
+                : root.step == PairStep.success ? "Dongle pairing successful."
+                : "Dongle pairing unsuccessful. Please try again.";
+        }
+    }
+    DialogButtons {
+        cancel-text: root.step == PairStep.wait-pair || root.step == PairStep.success ? "" : "Cancel";
+        confirm-text: root.step == PairStep.wait-pair ? ""
+            : root.step == PairStep.success ? "Close"
+            : root.step == PairStep.error ? "Try Again" : "Confirm";
+        cancel => { root.close(); }
+        confirm => { root.confirm(); }
+    }
+}
+
+component LicensesDialog inherits DialogPanel {
+    confirm => { root.close(); }
+    VerticalLayout {
+        spacing: 16px;
+        DialogTitle { text: "Licenses"; }
+        DialogParagraph {
+            text: "Copyright © 2026 Sir-MmD. Free software under the GNU General Public License, version 3 or later, without any warranty. This is an unofficial app: it is not made, supported or approved by Audeze.";
+        }
+        DialogParagraph {
+            text: "The headset's protocol was learned from AudezeOverlay (MIT License). " + Theme.credits;
+        }
+        HorizontalLayout {
+            alignment: start;
+            AudLinkButton {
+                text: "Source Code";
+                clicked => { Platform.open-url("https://github.com/Sir-MmD/audeze-linux"); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                border-radius: 8px;
+                // Its logo is dark unless the palette says so.
+                background: Palette.color-scheme == ColorScheme.dark ? transparent : #fafafa;
+                AboutSlint { preferred-width: 160px; }
+            }
+        }
+    }
+    DialogButtons {
+        cancel-text: "Close";
+        confirm-text: "";
+        cancel => { root.close(); }
+    }
+}
+
+export component Popups {
+    // Where the title bar ends; the shade and the drawers start there.
+    in property <length> top;
+    in property <length> corner;
+    out property <bool> active: App.drawer != Drawer.none || App.dialog != Dialog.none;
+    property <float> shade: max(settings.shown, notifications.shown);
+
+    function close-drawer() {
+        if (App.drawer == Drawer.notifications) { App.notices-seen(); }
+        settings.close-list();
+        App.drawer = Drawer.none;
+    }
+
+    if root.shade > 0: Shade {
+        y: root.top;
+        height: parent.height - root.top;
+        border-bottom-left-radius: root.corner;
+        border-bottom-right-radius: root.corner;
+        clicked => { root.close-drawer(); }
+    }
+    drawers := FocusScope {
+        y: root.top;
+        height: parent.height - root.top;
+        enabled: App.drawer != Drawer.none;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-drawer();
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            clip: true;
+            settings := SettingsDrawer {
+                container-width: parent.width;
+                height: parent.height;
+                border-bottom-right-radius: root.corner;
+                open: App.drawer == Drawer.settings;
+                close => { root.close-drawer(); }
+            }
+            notifications := NotificationsDrawer {
+                container-width: parent.width;
+                height: parent.height;
+                border-bottom-right-radius: root.corner;
+                open: App.drawer == Drawer.notifications;
+                close => { root.close-drawer(); }
+            }
+        }
+    }
+    property <Drawer> drawer: App.drawer;
+    changed drawer => {
+        if (self.drawer != Drawer.none) { drawers.focus(); }
+    }
+
+    if App.dialog != Dialog.none: Shade {
+        y: root.top;
+        height: parent.height - root.top;
+        border-bottom-left-radius: root.corner;
+        border-bottom-right-radius: root.corner;
+    }
+    if App.dialog == Dialog.message: MessageDialog { }
+    if App.dialog == Dialog.reset-eq: ResetEqDialog { }
+    if App.dialog == Dialog.rename-eq: RenameEqDialog { }
+    if App.dialog == Dialog.factory-reset: FactoryResetDialog { }
+    if App.dialog == Dialog.pair-dongle: PairDongleDialog { }
+    if App.dialog == Dialog.licenses: LicensesDialog { }
+}

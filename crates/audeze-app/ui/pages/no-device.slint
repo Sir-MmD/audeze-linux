@@ -1,0 +1,72 @@
+import { Theme } from "../theme.slint";
+import { Art } from "../art.slint";
+import { AudText, AudTextCaption, ItemStatus } from "../controls.slint";
+import { SupportItem } from "../shell.slint";
+import { Headset, Link } from "../store.slint";
+
+export component NoDevicePage inherits Rectangle {
+    out property <length> menu-width: 280px;
+
+    HorizontalLayout {
+        VerticalLayout {
+            width: root.menu-width;
+            Rectangle {
+                height: 88px;
+                Image {
+                    width: 150px;
+                    height: 24px;
+                    source: @image-url("@art/shapes/menu/logo-wide.svg");
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            SupportItem {
+                height: 56px;
+                expanded: true;
+                border-bottom-left-radius: 8px;
+            }
+        }
+        Rectangle {
+            clip: true;
+            border-bottom-right-radius: 8px;
+            horizontal-stretch: 1;
+            Image {
+                property <float> ratio: 1840 / 1312;
+                x: 0;
+                y: 0;
+                height: max(parent.height, parent.width / self.ratio);
+                width: self.height * self.ratio;
+                source: Art.devices-no-device;
+            }
+            VerticalLayout {
+                alignment: center;
+                padding: 24px;
+                // Keeps the text centred above the status line, as in the Windows app.
+                padding-bottom: 24px + 32px;
+                spacing: 8px;
+                AudTextCaption {
+                    text: "Experience Uncompromised Audio";
+                    font-size: Theme.font-size-title;
+                    horizontal-alignment: center;
+                }
+                AudText {
+                    text: Headset.link == Link.no-permission
+                        ? "The dongle is connected, but your user may not open it.\nInstall the app's udev rule, then plug the dongle in again."
+                        : Headset.link == Link.busy
+                        ? "Another program is using the dongle. Close it to continue."
+                        : "Please connect your device to begin.";
+                    font-size: Theme.font-size-title;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            ItemStatus {
+                x: 16px;
+                y: parent.height - self.height - 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                source: Art.status-no-device;
+                text: "Device Not Connected";
+            }
+        }
+    }
+}

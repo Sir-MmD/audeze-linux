@@ -1,0 +1,275 @@
+// The parts around the pages: title bar, sidebar and status bar.
+
+import { Theme } from "theme.slint";
+import { Art } from "art.slint";
+import { AudButtonIcon, ItemBadge, ItemStatus } from "controls.slint";
+import { App, Drawer, Headset, Page } from "store.slint";
+
+component TitleButton inherits AudButtonIcon {
+    in property <bool> badge;
+    width: 16px;
+    height: 16px;
+    colorize: self.pressed ? Theme.title-bar-icon-color-pressed
+        : self.has-hover ? Theme.title-bar-icon-color-hovered : Theme.title-bar-icon-color;
+    if root.badge: ItemBadge {
+        x: parent.width - self.width;
+        y: 0;
+    }
+}
+
+export component TitleBar {
+    in property <bool> maximized;
+    in property <length> menu-width;
+    in property <bool> menus-enabled;
+    callback minimize();
+    callback toggle-maximized();
+    callback close();
+
+    height: Theme.title-bar-size;
+
+    WindowMoveArea {
+        TouchArea {
+            double-clicked => { root.toggle-maximized(); }
+        }
+    }
+
+    HorizontalLayout {
+        x: parent.width - self.width - 16px;
+        y: 8px;
+        width: self.preferred-width;
+        height: 16px;
+        spacing: 32px;
+        TitleButton {
+            label: "Settings";
+            source: @image-url("@art/shapes/titlebar/settings.svg");
+            enabled: root.menus-enabled;
+            clicked => { App.drawer = Drawer.settings; }
+        }
+        TitleButton {
+            label: "Notifications";
+            source: @image-url("@art/shapes/titlebar/bell.svg");
+            enabled: root.menus-enabled;
+            badge: App.new-notices > 0;
+            clicked => { App.drawer = Drawer.notifications; }
+        }
+        TitleButton {
+            label: "Minimize";
+            source: @image-url("@art/shapes/titlebar/minimize.svg");
+            clicked => { root.minimize(); }
+        }
+        TitleButton {
+            label: root.maximized ? "Restore" : "Maximize";
+            source: root.maximized
+                ? @image-url("@art/shapes/titlebar/restore.svg")
+                : @image-url("@art/shapes/titlebar/maximize.svg");
+            clicked => { root.toggle-maximized(); }
+        }
+        TitleButton {
+            label: "Close";
+            source: @image-url("@art/shapes/titlebar/close.svg");
+            clicked => { root.close(); }
+        }
+    }
+
+    Rectangle {
+        x: root.menu-width;
+        y: parent.height - self.height;
+        width: parent.width - root.menu-width;
+        height: 1px;
+        background: Theme.color-preset;
+    }
+}
+
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> source;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    in property <bool> expanded;
+    property <bool> selected: root.checked || touch.pressed;
+    callback clicked();
+
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-item-selected: root.checked;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    height: 64px;
+    background: !root.enabled ? Theme.menu-color
+        : touch.has-hover ? Theme.menu-item-color-hovered
+        : root.selected ? Theme.menu-item-color-active : Theme.menu-color;
+
+    Image {
+        x: 24px;
+        width: 32px;
+        height: 32px;
+        source: root.source;
+        opacity: root.enabled ? 1 : 0.5;
+        colorize: root.selected ? Theme.menu-text-color-active : Theme.menu-text-color;
+    }
+    if root.expanded: Rectangle {
+        x: 72px;
+        width: parent.width - self.x - 16px;
+        clip: true;
+        Text {
+            x: 0;
+            text: root.text;
+            font-family: Theme.font-caption;
+            font-size: Theme.font-size-caption-small;
+            color: !root.enabled ? Theme.color-text-disabled
+                : root.selected ? Theme.menu-text-color-active : Theme.menu-text-color;
+        }
+    }
+
+    FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+export component SupportItem inherits MenuItem {
+    text: "Support";
+    source: @image-url("@art/shapes/menu/support.svg");
+    clicked => { Platform.open-url("https://github.com/Sir-MmD/audeze-linux/issues"); }
+}
+
+component ExpandButton inherits Rectangle {
+    in property <bool> expanded;
+    property <float> turn: root.expanded ? 4 : 0;
+    animate turn { duration: 600ms; easing: ease-in-out-quad; }
+
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.menu-icon-border-color;
+    background: Theme.menu-icon-background-color;
+    Path {
+        // Slint leaves room for the stroke inside the element, so make up for that.
+        width: 34px;
+        height: 34px;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        stroke: Theme.menu-icon-arrow-color;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        MoveTo { x: 14 + root.turn; y: 21; }
+        LineTo { x: 20 - 2 * root.turn; y: 16; }
+        LineTo { x: 14 + root.turn; y: 11; }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    property <bool> open;
+    // Labels stay until the closing animation has finished.
+    property <bool> expanded: root.open || root.width > 80px;
+
+    width: root.open ? 280px : 80px;
+    animate width { duration: 600ms; easing: ease-in-out-quad; }
+    background: Theme.menu-color;
+    clip: true;
+
+    VerticalLayout {
+        Rectangle {
+            height: 84px;
+            Rectangle {
+                x: 16px;
+                width: parent.width - 32px;
+                clip: true;
+                logo := Image {
+                    x: max(parent.width - self.width, 24px) / 2;
+                    source: root.expanded
+                        ? @image-url("@art/shapes/menu/logo-wide.svg")
+                        : @image-url("@art/shapes/menu/logo.svg");
+                    width: root.expanded ? 129px : 24px;
+                    height: 20px;
+                }
+            }
+        }
+        Rectangle {
+            height: 48px;
+            accessible-role: button;
+            accessible-label: "Menu";
+            accessible-expandable: true;
+            accessible-expanded: root.open;
+            accessible-action-expand => { root.open = !root.open; }
+            ExpandButton {
+                x: 24px;
+                expanded: root.open;
+            }
+            TouchArea {
+                clicked => { root.open = !root.open; }
+            }
+        }
+        MenuItem {
+            text: "Sound";
+            source: @image-url("@art/shapes/menu/sound.svg");
+            enabled: Headset.connected;
+            expanded: root.expanded;
+            checked: App.page == Page.sound;
+            clicked => { App.page = Page.sound; }
+        }
+        MenuItem {
+            text: "Equalizer";
+            source: @image-url("@art/shapes/menu/equalizer.svg");
+            enabled: Headset.connected;
+            expanded: root.expanded;
+            checked: App.page == Page.equalizer;
+            clicked => { App.page = Page.equalizer; }
+        }
+        MenuItem {
+            text: "Settings";
+            source: @image-url("@art/shapes/menu/product-settings.svg");
+            expanded: root.expanded;
+            checked: App.page == Page.settings;
+            clicked => { App.page = Page.settings; }
+        }
+        Rectangle { vertical-stretch: 1; }
+        SupportItem {
+            expanded: root.expanded;
+            border-bottom-left-radius: root.border-bottom-left-radius;
+        }
+    }
+}
+
+export component StatusBar {
+    height: 28px;
+
+    HorizontalLayout {
+        padding-bottom: 4px;
+        spacing: Theme.layout-row-spacing-large;
+        alignment: start;
+        if Headset.connected: ItemStatus {
+            source: Art.status-headset;
+            text: "Maxwell 2 ANC";
+        }
+        ItemStatus {
+            source: Headset.has-dongle ? Art.status-dongle : Art.status-no-connection;
+            text: !Headset.has-dongle ? "No Device Detected"
+                : Headset.connected ? "USB Dongle" : "USB Dongle (No Headset)";
+        }
+        if Headset.connected && Headset.battery >= 0: ItemStatus {
+            source: Headset.battery > 80 ? Art.status-battery-full
+                : Headset.battery > 30 ? Art.status-battery-middle
+                : Headset.battery > 10 ? Art.status-battery-low : Art.status-battery-critical;
+            text: Headset.battery + "%";
+        }
+        if Headset.connected && Headset.mic-known: ItemStatus {
+            source: Headset.mic-muted ? Art.status-microphone-off : Art.status-microphone-on;
+            text: Headset.mic-muted ? "Mute On" : "Mute Off";
+        }
+    }
+}

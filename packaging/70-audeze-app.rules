@@ -1,0 +1,7 @@
+# Audeze Maxwell 2 ANC, Xbox dongle. Must sort before 73-seat-late.rules.
+
+# Let the person logged in at this computer open the control interface.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3329", ATTRS{idProduct}=="4ba8", TAG+="uaccess"
+
+# Offer Game and Chat as two outputs, so that the headset's mix dial has something to mix.
+ACTION!="remove", SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{idVendor}=="3329", ATTRS{idProduct}=="4ba8", ENV{ACP_PROFILE_SET}="usb-gaming-headset.conf"

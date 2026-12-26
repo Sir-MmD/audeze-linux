@@ -1,0 +1,149 @@
+import { Theme } from "../theme.slint";
+import { AudButton, AudButtonPreset, AudSlider, AudText, AudTextCaption, PageCaption } from "../controls.slint";
+import { App, Dialog, Headset } from "../store.slint";
+
+component Graduation inherits Rectangle {
+    width: 2 * Theme.slider-scale-width;
+    for index in 25: Rectangle {
+        width: Theme.slider-scale-width * (mod(index, 6) == 0 ? 2 : 1);
+        height: Theme.slider-scale-height;
+        y: round((parent.height - self.height) / 24 / 1px * index) * 1px;
+        border-radius: Theme.slider-radius;
+        background: Theme.slider-background-color;
+    }
+}
+
+component Band inherits Rectangle {
+    in property <int> index;
+    // Room for the slider and its labels; the scale marks go into what is left.
+    in property <length> slot;
+    property <int> gain: Headset.eq-gains[root.index];
+    property <int> frequency: Headset.eq-frequencies[root.index];
+
+    VerticalLayout {
+        x: 0;
+        width: root.slot;
+        AudText {
+            text: (root.gain > 0 ? "+" : "") + root.gain;
+            enabled: Headset.eq-custom;
+            horizontal-alignment: center;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            AudSlider {
+                x: floor((parent.width - self.width) / 2px) * 1px;
+                height: 100%;
+                vertical: true;
+                inset: Theme.control-padding;
+                label: root.frequency + " Hz";
+                enabled: Headset.eq-custom;
+                minimum: -12;
+                maximum: 12;
+                value: root.gain;
+                moved(value) => { Headset.set-eq-gain(root.index, value); }
+            }
+        }
+        AudText {
+            text: root.frequency < 1000 ? root.frequency + "Hz" : root.frequency / 1000 + "kHz";
+            enabled: Headset.eq-custom;
+            horizontal-alignment: center;
+        }
+    }
+    if root.width > root.slot: Graduation {
+        x: root.slot + round((root.width - root.slot - self.width) / 2px) * 1px;
+        // Lines the marks up with the ends of the sliders' travel.
+        y: 32px;
+        height: parent.height - 2 * self.y;
+    }
+}
+
+export component EqualizerPage inherits Rectangle {
+    VerticalLayout {
+        HorizontalLayout {
+            padding: 24px;
+            padding-top: 20px;
+            spacing: 16px;
+            PageCaption { text: "Equalizer"; }
+            Rectangle { horizontal-stretch: 1; }
+            AudButton {
+                text: "Reset";
+                enabled: Headset.eq-custom;
+                clicked => { App.dialog = Dialog.reset-eq; }
+            }
+            AudButton {
+                text: "Load";
+                enabled: Headset.eq-custom;
+                clicked => { Headset.load-eq(); }
+            }
+            AudButton {
+                text: "Save";
+                enabled: Headset.eq-custom;
+                clicked => { Headset.save-eq(); }
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            padding: 24px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 24px;
+            VerticalLayout {
+                width: 240px;
+                alignment: start;
+                spacing: 8px;
+                AudTextCaption { text: "Presets"; }
+                VerticalLayout {
+                    spacing: 4px;
+                    for name[index] in Headset.eq-presets: AudButtonPreset {
+                        text: name;
+                        checked: index == Headset.eq-index;
+                        clicked => { Headset.select-eq(index); }
+                    }
+                }
+                Rectangle { height: 4px; }
+                AudTextCaption { text: "Custom"; }
+                VerticalLayout {
+                    spacing: 4px;
+                    for name[index] in Headset.eq-names: AudButtonPreset {
+                        text: "EQ " + (index + 1) + (name == "" ? "" : " - " + name);
+                        checked: index + 6 == Headset.eq-index;
+                        editable: true;
+                        clicked => { Headset.select-eq(index + 6); }
+                        edit-clicked => {
+                            App.rename-slot = index;
+                            App.dialog = Dialog.rename-eq;
+                        }
+                    }
+                }
+            }
+            bands := Rectangle {
+                horizontal-stretch: 1;
+
+                // The Windows app shares spare width out in proportion to what each band
+                // needs, which depends on its label: its share so far, and its own width.
+                property <[length]> starts: [0px, 48px, 96px, 147px, 204px, 266px, 314px, 362px, 410px, 458px];
+                property <[length]> slots: [36px, 36px, 39px, 45px, 50px, 36px, 36px, 36px, 36px, 39px];
+                property <length> scale-width: 20px + 5px;
+                property <float> share: (self.width - self.scale-width - 9 * 5px - self.slots[9]) / self.starts[9];
+
+                pure function start(index: int) -> length {
+                    self.scale-width + round((self.starts[index] * self.share + index * 5px) / 1px) * 1px
+                }
+
+                VerticalLayout {
+                    x: 0;
+                    alignment: space-between;
+                    padding-top: 23px;
+                    padding-bottom: 25px;
+                    for text in ["+12", "+6", "0", "-6", "-12"]: AudText { text: text; }
+                }
+                for index in 10: Band {
+                    index: index;
+                    x: bands.start(index);
+                    width: index == 9 ? self.slot : bands.start(index + 1) - self.x - 5px;
+                    slot: bands.slots[index];
+                }
+            }
+        }
+    }
+}

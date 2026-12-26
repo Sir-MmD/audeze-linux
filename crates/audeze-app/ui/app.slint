@@ -1,0 +1,125 @@
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { App, Dialog, Drawer, Headset, Link, Notice, Outcome, Page } from "store.slint";
+import { Sidebar, StatusBar, TitleBar } from "shell.slint";
+import { SoundPage } from "pages/sound.slint";
+import { EqualizerPage } from "pages/equalizer.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { NoDevicePage } from "pages/no-device.slint";
+import { Popups } from "popups.slint";
+
+export { App, Dialog, Drawer, Headset, Link, Notice, Outcome, Page }
+
+component Main inherits Rectangle {
+    out property <length> menu-width: sidebar.width;
+    in property <length> corner;
+
+    HorizontalLayout {
+        sidebar := Sidebar { border-bottom-left-radius: root.corner; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Rectangle {
+                vertical-stretch: 1;
+                if App.page == Page.sound: SoundPage { }
+                if App.page == Page.equalizer: EqualizerPage { }
+                if App.page == Page.settings: SettingsPage { }
+            }
+            HorizontalLayout {
+                padding-left: 40px;
+                StatusBar { }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    // The palette keeps the desktop's own choice to itself, but its colours give it away.
+    property <bool> dark: App.color-scheme == 0 ? Palette.foreground == #ffffff : App.color-scheme == 2;
+    changed dark => { Theme.dark = self.dark; }
+    init => { Theme.dark = self.dark; }
+
+    property <length> corner: root.maximized ? 0px : 8px;
+    property <length> menu-width: Headset.has-dongle ? main.menu-width : 280px;
+
+    title: "Audeze Linux";
+    icon: @image-url("@art/icon.png");
+    no-frame: true;
+    resize-border-width: root.maximized ? 0px : 4px;
+    background: transparent;
+    default-font-family: Theme.font;
+    min-width: 1200px;
+    min-height: 688px;
+    preferred-width: 1200px;
+    preferred-height: 688px;
+
+    Rectangle {
+        border-radius: root.corner;
+        background: Theme.color-empty;
+    }
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: root.menu-width;
+        height: parent.height - 2px;
+        border-top-left-radius: root.corner;
+        border-bottom-left-radius: root.corner;
+        background: Theme.menu-color;
+    }
+    Rectangle {
+        x: 1px;
+        y: 1px + Theme.title-bar-size;
+        width: parent.width - 2px;
+        height: parent.height - self.y - 1px;
+        main := Main {
+            visible: Headset.has-dongle;
+            corner: root.corner;
+        }
+        if !Headset.has-dongle: NoDevicePage { }
+    }
+    TitleBar {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        maximized: root.maximized;
+        menu-width: root.menu-width;
+        menus-enabled: !popups.active;
+        minimize => { root.minimized = true; }
+        toggle-maximized => { root.maximized = !root.maximized; }
+        close => { App.close-window(); }
+    }
+    popups := Popups {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        top: Theme.title-bar-size;
+        corner: root.corner;
+    }
+    Rectangle {
+        border-radius: root.corner;
+        border-width: 1px;
+        border-color: Theme.color-preset-hovered;
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <string> status;
+    callback open();
+    callback quit();
+
+    icon: @image-url("@art/icon.png");
+    title: "Audeze Linux";
+    tooltip: root.status;
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem {
+            title: "Open Audeze";
+            activated => { root.open(); }
+        }
+        MenuItem {
+            title: "Quit";
+            activated => { root.quit(); }
+        }
+    }
+}

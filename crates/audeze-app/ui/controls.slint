@@ -1,0 +1,907 @@
+// The Windows app's basic controls. Values only flow in; a control reports what
+// the user did through a callback and shows the change once the app passes it back.
+
+import { Theme } from "theme.slint";
+import { Art } from "art.slint";
+
+export component AudText inherits Text {
+    in property <bool> enabled: true;
+    color: root.enabled ? Theme.color-text : Theme.color-text-disabled;
+    font-family: Theme.font;
+    font-weight: 500;
+    font-size: Theme.font-size;
+    letter-spacing: Theme.font-spacing;
+    line-height-factor: Theme.line-height(self.font-family, self.font-size, 1.4);
+    vertical-alignment: center;
+}
+
+export component AudTextTitle inherits AudText {
+    color: root.enabled ? Theme.color-title : Theme.color-text-disabled;
+    font-size: Theme.font-size-title;
+}
+
+export component AudTextCaption inherits Text {
+    // There is no bold cut of this typeface; Qt thickens and widens it instead.
+    in property <bool> bold;
+    color: Theme.color-text-highlighted;
+    font-family: Theme.font-caption;
+    font-size: Theme.font-size-caption-small;
+    line-height-factor: Theme.line-height(self.font-family, self.font-size, 1.2);
+    vertical-alignment: center;
+    stroke: root.bold ? self.color : transparent;
+    stroke-style: center;
+    stroke-width: self.font-size / 45;
+    letter-spacing: root.bold ? self.font-size / 58 : 0px;
+}
+
+export component PageCaption inherits AudTextCaption {
+    color: Theme.color-text-preset;
+    font-size: Theme.font-size-caption-large;
+    bold: true;
+}
+
+// Mouse, keyboard and screen reader handling shared by everything clickable.
+component Clickable {
+    in property <bool> enabled: true;
+    in property <MouseCursor> mouse-cursor;
+    out property <bool> has-hover: touch.has-hover && root.enabled;
+    out property <bool> pressed: touch.pressed && root.enabled;
+    callback clicked();
+
+    FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.mouse-cursor;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+component ButtonBase inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <color> text-color;
+    out property <bool> pressed: touch.pressed;
+    out property <bool> has-hover: touch.has-hover && !touch.pressed;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    height: Theme.control-button-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.control-radius;
+
+    HorizontalLayout {
+        padding-left: 2 * Theme.control-padding;
+        padding-right: 2 * Theme.control-padding;
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-family: Theme.font;
+            font-size: Theme.font-size;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := Clickable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AudButton inherits ButtonBase {
+    text-color: !root.enabled ? Theme.color-text-disabled
+        : root.pressed ? Theme.color-text-highlighted : Theme.color-empty;
+    background: !root.enabled ? Theme.color-button-disabled
+        : root.has-hover ? Theme.color-button-hovered
+        : root.pressed ? Theme.color-button-pressed : Theme.color-button;
+}
+
+export component AudButtonHidden inherits ButtonBase {
+    text-color: root.enabled ? Theme.color-text-highlighted : Theme.color-text-disabled;
+    background: !root.enabled ? Theme.color-button-hidden
+        : root.has-hover ? Theme.color-button-hidden-hovered
+        : root.pressed ? Theme.color-button-hidden-pressed : Theme.color-button-hidden;
+}
+
+export component AudButtonIcon {
+    in property <image> source;
+    in property <color> colorize;
+    in property <string> label;
+    in property <bool> enabled: true;
+    out property <bool> has-hover: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    width: 20px;
+    height: 20px;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        colorize: root.colorize;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    touch := Clickable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    @children
+}
+
+export component CloseButton inherits AudButtonIcon {
+    label: "Close";
+    source: self.has-hover && !self.pressed ? Art.popups-close-hovered : Art.popups-close-regular;
+}
+
+export component AudLinkButton {
+    in property <string> text;
+    in property <color> color: Theme.color-text-highlighted;
+    in property <length> font-size: Theme.font-size-title;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        padding: 2px;
+        label := Text {
+            text: root.text;
+            color: root.color;
+            font-family: Theme.font;
+            font-size: root.font-size;
+            vertical-alignment: center;
+        }
+    }
+
+    Rectangle {
+        x: label.x;
+        y: round((label.y + label.height / 2 + root.font-size * 0.45) / 1px) * 1px;
+        width: label.width;
+        height: 1px;
+        background: root.color;
+    }
+
+    Clickable {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AudButtonPreset inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    in property <bool> editable;
+    property <bool> selected: root.checked || touch.pressed;
+    property <bool> hovered: root.enabled && (touch.has-hover || edit.has-hover);
+    callback clicked();
+    callback edit-clicked();
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    height: Theme.control-button-height;
+    border-radius: Theme.control-radius;
+    background: !root.enabled ? Theme.color-empty
+        : root.hovered ? Theme.color-preset-hovered
+        : root.selected ? Theme.color-preset-active : Theme.color-preset;
+
+    touch := Clickable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        Text {
+            text: root.text;
+            color: !root.enabled ? Theme.color-text-disabled
+                : root.selected ? Theme.color-text-preset-active : Theme.color-text-preset;
+            font-family: Theme.font;
+            font-size: Theme.font-size;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.editable: Rectangle {
+            width: 20px;
+        }
+    }
+
+    edit := AudButtonIcon {
+        x: parent.width - self.width - 8px;
+        visible: root.editable;
+        enabled: root.enabled && root.editable;
+        opacity: root.hovered ? 1 : 0;
+        source: Art.edit;
+        label: "Preset Rename";
+        clicked => { root.edit-clicked(); }
+    }
+}
+
+export component ItemDescriptionText {
+    in property <string> text;
+    in property <string> hint;
+
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        alignment: start;
+        spacing: 4px;
+        AudTextTitle {
+            text: root.text;
+            wrap: word-wrap;
+        }
+        if root.hint != "": AudText {
+            text: root.hint;
+            color: Theme.color-hint;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component AudSwitch {
+    in property <string> text;
+    in property <string> hint;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    callback toggled(checked: bool);
+
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-description: root.hint;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if (root.enabled) { root.toggled(!root.checked); } }
+
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        spacing: 16px;
+        ItemDescriptionText {
+            text: root.text;
+            hint: root.hint;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: start;
+            horizontal-stretch: 0;
+            indicator := Rectangle {
+                width: Theme.switch-indicator-width;
+                height: Theme.switch-indicator-height;
+                border-radius: Theme.switch-indicator-radius;
+                background: !root.enabled ? Theme.switch-color-disabled
+                    : root.checked ? Theme.switch-color-active : Theme.switch-color-regular;
+                Rectangle {
+                    x: root.checked ? parent.width - self.width - 2px : 2px;
+                    width: Theme.switch-indicator-handle-size;
+                    height: self.width;
+                    border-radius: Theme.switch-indicator-handle-radius;
+                    background: root.enabled ? Theme.switch-indicator-color-regular
+                        : Theme.switch-indicator-color-disabled;
+                    animate x { duration: 80ms; easing: ease-in-out-quad; }
+                }
+            }
+        }
+    }
+
+    Clickable {
+        width: 100%;
+        height: 100%;
+        enabled: root.enabled;
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+export component AudSlider {
+    in property <bool> enabled: true;
+    in property <bool> vertical;
+    in property <int> minimum;
+    in property <int> maximum: 100;
+    in property <int> value;
+    in property <string> label;
+    in property <length> inset;
+    callback moved(value: int);
+
+    property <float> range: max(1, root.maximum - root.minimum);
+    property <float> position: clamp((root.value - root.minimum) / root.range, 0, 1);
+    property <length> handle-length: Theme.slider-handle-height + 2 * Theme.slider-handle-border;
+    property <length> handle-width: Theme.slider-handle-width + 2 * Theme.slider-handle-border;
+    property <length> track: (root.vertical ? root.height : root.width) - 2 * root.inset;
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    accessible-action-set-value(text) => {
+        if (text.is-float()) { root.request(round(text.to-float())); }
+    }
+
+    min-width: root.vertical ? root.handle-width + 2 * root.inset : 0px;
+    preferred-width: root.vertical ? self.min-width : 200px;
+    max-width: root.vertical ? self.min-width : 100000px;
+    min-height: root.vertical ? 0px : root.handle-width + 2 * root.inset;
+    preferred-height: root.vertical ? 200px : self.min-height;
+    max-height: root.vertical ? 100000px : self.min-height;
+
+    function request(value: int) {
+        if (root.enabled && value != root.value) {
+            root.moved(clamp(value, root.minimum, root.maximum));
+        }
+    }
+
+    function step(by: int) {
+        root.request(clamp(root.value + by, root.minimum, root.maximum));
+    }
+
+    function drag-to(at: length) {
+        root.request(round(root.minimum + root.range
+            * clamp((at - root.inset - root.handle-length / 2) / (root.track - root.handle-length), 0, 1)));
+    }
+
+    Rectangle {
+        x: root.vertical ? (parent.width - self.width) / 2 : root.inset;
+        y: root.vertical ? root.inset : (parent.height - self.height) / 2;
+        width: root.vertical ? Theme.slider-background-width : root.track;
+        height: root.vertical ? root.track : Theme.slider-background-width;
+        border-radius: Theme.slider-radius;
+        background: root.enabled ? Theme.slider-background-color : Theme.slider-background-color-disabled;
+        Rectangle {
+            x: 0;
+            y: root.vertical ? parent.height - self.height : 0px;
+            width: root.vertical ? parent.width : root.position * parent.width;
+            height: root.vertical ? root.position * parent.height : parent.height;
+            border-radius: Theme.slider-radius;
+            background: root.enabled ? Theme.slider-background-filled-color
+                : Theme.slider-background-filled-color-disabled;
+        }
+    }
+
+    if root.enabled: Rectangle {
+        x: root.vertical ? (parent.width - self.width) / 2
+            : root.inset + root.position * (root.track - self.width);
+        y: root.vertical ? root.inset + (1 - root.position) * (root.track - self.height)
+            : (parent.height - self.height) / 2;
+        width: root.vertical ? root.handle-width : root.handle-length;
+        height: root.vertical ? root.handle-length : root.handle-width;
+        border-radius: Theme.slider-radius + Theme.slider-handle-border;
+        border-width: Theme.slider-handle-border;
+        border-color: Theme.slider-handle-border-color;
+        background: Theme.slider-handle-color;
+        Rectangle {
+            width: root.vertical ? Theme.slider-handle-mark-width : Theme.slider-handle-mark-height;
+            height: root.vertical ? Theme.slider-handle-mark-height : Theme.slider-handle-mark-width;
+            background: Theme.slider-handle-mark-color;
+        }
+    }
+
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow || event.text == Key.RightArrow) {
+                root.step(1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.LeftArrow) {
+                root.step(-1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.request(root.minimum);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.request(root.maximum);
+                return accept;
+            }
+            reject
+        }
+        TouchArea {
+            enabled: root.enabled;
+            function drag() {
+                root.drag-to(root.vertical ? root.height - self.mouse-y : self.mouse-x);
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    keys.focus();
+                    self.drag();
+                }
+            }
+            moved => { self.drag(); }
+        }
+    }
+}
+
+export component ItemHorizontalSlider {
+    in property <string> name;
+    in property <string> text-value;
+    in property <string> text-from;
+    in property <string> text-to;
+    in property <bool> enabled: true;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> value;
+    callback moved(value: int);
+
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        alignment: start;
+        HorizontalLayout {
+            alignment: space-between;
+            AudTextTitle {
+                text: root.name;
+                enabled: root.enabled;
+            }
+            AudText {
+                text: root.text-value;
+                enabled: root.enabled;
+                font-weight: 600;
+                font-size: Theme.font-size-title;
+            }
+        }
+        Rectangle { height: 8px; }
+        AudSlider {
+            label: root.name;
+            enabled: root.enabled;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value: root.value;
+            moved(value) => { root.moved(value); }
+        }
+        Rectangle { height: 4px; }
+        HorizontalLayout {
+            alignment: space-between;
+            AudTextCaption {
+                text: root.text-from;
+                color: Theme.color-hint;
+            }
+            AudTextCaption {
+                text: root.text-to;
+                color: Theme.color-hint;
+            }
+        }
+    }
+}
+
+export component ItemButtonGroup inherits Rectangle {
+    in property <[string]> model;
+    in property <int> current-index: -1;
+    in property <string> label;
+    callback selected(index: int);
+
+    accessible-role: groupbox;
+    accessible-label: root.label;
+
+    vertical-stretch: 0;
+    border-radius: 8px;
+    background: Theme.color-button-group;
+
+    VerticalLayout {
+        padding: 4px;
+        spacing: 4px;
+        for text[index] in root.model: Rectangle {
+            property <bool> checked: index == root.current-index;
+
+            accessible-role: radio-button;
+            accessible-label: text;
+            accessible-checkable: true;
+            accessible-checked: self.checked;
+            accessible-action-default => { root.selected(index); }
+
+            height: Theme.control-button-group-height;
+            border-radius: 4px;
+            background: self.checked ? Theme.color-button-group-selected : transparent;
+            Text {
+                text: text;
+                color: parent.checked ? Theme.color-empty : Theme.color-text-preset;
+                font-family: Theme.font;
+                font-size: Theme.font-size;
+            }
+            Clickable {
+                width: 100%;
+                height: 100%;
+                clicked => {
+                    if (!parent.checked) { root.selected(index); }
+                }
+            }
+        }
+    }
+}
+
+export component AudProgressBar inherits Rectangle {
+    in property <float> progress;
+
+    accessible-role: progress-indicator;
+    accessible-value: root.progress;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+
+    height: 12px;
+    border-radius: 4px;
+    background: Theme.color-progress-bar-background;
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: (parent.width - 4px) * clamp(root.progress, 0, 1);
+        height: 8px;
+        border-radius: 2px;
+        background: Theme.color-progress-bar-indicator;
+    }
+}
+
+export component AudComboBox inherits Rectangle {
+    in property <[string]> model;
+    in property <int> current-index;
+    in property <string> label;
+    in-out property <bool> open;
+    callback selected(index: int);
+
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.model[root.current-index];
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-expand => { root.open = !root.open; }
+
+    height: 33px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.open ? Theme.text-input-border-color-active : Theme.text-input-border-color;
+    background: Theme.text-input-background-color;
+
+    Text {
+        x: 8px;
+        text: root.model[root.current-index];
+        color: Theme.color-text-preset;
+        font-family: Theme.font;
+        font-size: Theme.font-size;
+    }
+    Image {
+        x: parent.width - self.width - 8px;
+        width: 24px;
+        height: 24px;
+        source: Art.arrow-down;
+    }
+    Clickable {
+        width: 100%;
+        height: 100%;
+        clicked => { root.open = !root.open; }
+    }
+
+    if root.open: Rectangle {
+        y: root.height;
+        width: root.width;
+        height: list.preferred-height;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.color-popup-list-border;
+        background: Theme.color-popup-list-background;
+        list := VerticalLayout {
+            for text[index] in root.model: Rectangle {
+                accessible-role: list-item;
+                accessible-label: text;
+                accessible-action-default => { item.clicked(); }
+
+                height: index == root.current-index ? 36px : 33px;
+                border-radius: 6px;
+                background: item.has-hover ? Theme.color-popup-list-border : transparent;
+                Text {
+                    x: 8px;
+                    text: text;
+                    color: Theme.color-text-preset;
+                    font-family: Theme.font;
+                    font-size: Theme.font-size;
+                    font-weight: index == root.current-index ? 600 : 400;
+                }
+                if index == root.current-index: Image {
+                    x: parent.width - self.width - 8px;
+                    width: 20px;
+                    height: 20px;
+                    source: Art.check;
+                }
+                item := Clickable {
+                    width: 100%;
+                    height: 100%;
+                    clicked => {
+                        root.open = false;
+                        root.selected(index);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One of the dial's two numbers: double-click to type a new one.
+component DialNumber {
+    in property <int> value;
+    in property <bool> highlighted;
+    out property <bool> has-hover: touch.has-hover;
+    property <bool> editing;
+    callback edited(value: int);
+
+    function finish(text: string) {
+        if (root.editing) {
+            root.editing = false;
+            if (text.is-float()) { root.edited(clamp(round(text.to-float()), 0, 100)); }
+        }
+    }
+
+    AudTextCaption {
+        visible: !root.editing;
+        text: root.value;
+        bold: true;
+        font-size: Theme.font-size-caption-large;
+        color: root.highlighted ? Theme.dial-value-input-hovered-color : Theme.dial-value-input-color;
+        width: self.preferred-width;
+    }
+    touch := TouchArea {
+        enabled: !root.editing;
+        double-clicked => {
+            input.text = root.value;
+            root.editing = true;
+            input.focus();
+            input.select-all();
+        }
+    }
+    input := TextInput {
+        visible: root.editing;
+        single-line: true;
+        input-type: number;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: Theme.dial-value-input-hovered-color;
+        selection-background-color: Theme.color-text-disabled;
+        selection-foreground-color: Theme.color-text-highlighted;
+        font-family: Theme.font-caption;
+        font-size: Theme.font-size-caption-large;
+        accepted => { root.finish(self.text); }
+        changed has-focus => {
+            if (!self.has-focus) { root.finish(self.text); }
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.editing = false;
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+component DialArc inherits Path {
+    in property <angle> to;
+    in property <bool> long;
+    in property <angle> from;
+    // Slint leaves room for the stroke inside the element, so make up for that.
+    width: 276px + self.stroke-width;
+    height: 276px + self.stroke-width;
+    viewbox-width: 276;
+    viewbox-height: 276;
+    stroke-width: 8px;
+    stroke-line-cap: square;
+    MoveTo {
+        x: 138 + 130 * sin(root.from);
+        y: 138 - 130 * cos(root.from);
+    }
+    ArcTo {
+        radius-x: 130;
+        radius-y: 130;
+        sweep: root.to > root.from;
+        large-arc: root.long;
+        x: 138 + 130 * sin(root.to);
+        y: 138 - 130 * cos(root.to);
+    }
+}
+
+// The Game/Chat dial: 0 is all game, `maximum` is all chat.
+export component AudDial {
+    in property <int> value;
+    in property <int> maximum: 20;
+    in property <string> left-label;
+    in property <string> right-label;
+    in property <string> label;
+    callback moved(value: int);
+
+    property <int> percent: root.value * 100 / root.maximum;
+    property <angle> angle: (root.value / root.maximum - 0.5) * 270deg;
+    property <length> center: 138px;
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => { root.request(root.value + 1); }
+    accessible-action-decrement => { root.request(root.value - 1); }
+
+    width: 276px;
+    height: 276px;
+
+    function request(value: int) {
+        if (clamp(value, 0, root.maximum) != root.value) {
+            root.moved(clamp(value, 0, root.maximum));
+        }
+    }
+
+    DialArc {
+        from: -135deg;
+        to: 135deg;
+        long: true;
+        stroke: Theme.dial-arc-color;
+    }
+    if root.angle != 0deg: DialArc {
+        from: 0deg;
+        to: root.angle;
+        stroke: Theme.dial-arc-indicator-color;
+    }
+    Rectangle {
+        width: 228px;
+        height: 228px;
+        border-radius: 114px;
+        border-width: 8px;
+        border-color: Theme.dial-background-border-color;
+        background: Theme.dial-background-color;
+    }
+    Rectangle {
+        y: 4px;
+        width: 2px;
+        height: 8px;
+        background: Theme.dial-arc-indicator-color;
+    }
+    Rectangle {
+        y: 40px;
+        width: 8px;
+        height: 20px;
+        border-radius: 2px;
+        background: Theme.dial-handle-color;
+        transform-origin: { x: 4px, y: 98px };
+        transform-rotation: root.angle;
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow || event.text == Key.RightArrow) {
+                root.request(root.value + 1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.LeftArrow) {
+                root.request(root.value - 1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.request(0);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.request(root.maximum);
+                return accept;
+            }
+            reject
+        }
+        touch := TouchArea {
+            property <angle> pointer: atan2((self.mouse-x - root.center) / 1px, (root.center - self.mouse-y) / 1px);
+            property <float> target: clamp((self.pointer + 135deg) / 270deg, 0, 1);
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { keys.focus(); }
+            }
+            moved => {
+                // Crossing the gap at the bottom must not jump from one end to the other.
+                if (abs(self.target - root.value / root.maximum) <= 0.5) {
+                    root.request(round(self.target * root.maximum));
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        left := DialNumber {
+            value: 100 - root.percent;
+            highlighted: self.has-hover || right.has-hover;
+            edited(percent) => { root.request(round((100 - percent) * root.maximum / 100)); }
+        }
+        AudTextCaption {
+            text: "/";
+            bold: true;
+            font-size: Theme.font-size-caption-large;
+            color: Theme.dial-value-input-color;
+        }
+        right := DialNumber {
+            value: root.percent;
+            highlighted: self.has-hover || left.has-hover;
+            edited(percent) => { root.request(round(percent * root.maximum / 100)); }
+        }
+    }
+
+    AudTextCaption {
+        x: 32px;
+        y: parent.height - self.height - 8px;
+        text: root.left-label;
+        color: Theme.dial-value-label-color;
+    }
+    AudTextCaption {
+        x: parent.width - self.width - 32px;
+        y: parent.height - self.height - 8px;
+        text: root.right-label;
+        color: Theme.dial-value-label-color;
+    }
+}
+
+export component ItemStatus {
+    in property <image> source;
+    in property <string> text;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        spacing: Theme.layout-row-spacing-small;
+        Image {
+            width: Theme.control-status-height;
+            height: Theme.control-status-height;
+            source: root.source;
+        }
+        AudText { text: root.text; }
+        Rectangle { }
+    }
+}
+
+export component ItemBadge inherits Rectangle {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: #ff2643;
+}

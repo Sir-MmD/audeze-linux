@@ -1,0 +1,121 @@
+// Colours and sizes, the same as in the Windows app.
+
+import { Set } from "@art/set.slint";
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <string> font: Set.font;
+    out property <string> font-caption: Set.font-caption;
+    out property <string> credits: Set.credits;
+
+    // Slint wants line heights relative to the font's own. Whole pixels keep everything
+    // below a text sharp, as Qt's layouts do.
+    public pure function line-height(family: string, size: length, factor: float) -> float {
+        ceil(size / 1px * factor) / (size / 1px
+            * (family == Set.font-caption ? Set.font-caption-height : Set.font-height))
+    }
+
+    out property <color> color-transparent: transparent;
+    out property <color> color-empty: root.dark ? #000000 : #f5f5f5;
+    out property <color> color-text: root.dark ? #b7b7b7 : #555555;
+    out property <color> color-text-disabled: root.dark ? #555555 : #c4c4c4;
+    out property <color> color-text-highlighted: root.dark ? #ffffff : #1f1f1f;
+    out property <color> color-text-preset: root.dark ? #e6e6e6 : #464646;
+    out property <color> color-text-preset-active: #ffffff;
+    out property <color> color-text-warning: root.dark ? #ffdd00 : #fa9200;
+    out property <color> color-text-success: root.dark ? #00ea95 : #00ca80;
+    out property <color> color-text-context-menu: root.dark ? #ffffff : #464646;
+    out property <color> color-title: root.dark ? #ffffff : #1f1f1f;
+    out property <color> color-button: root.dark ? #ffffff : #000000;
+    out property <color> color-button-hovered: root.dark ? #b7b7b7 : #787878;
+    out property <color> color-button-pressed: root.dark ? #555555 : #8a8a8a;
+    out property <color> color-button-disabled: root.dark ? #111111 : #e6e6e6;
+    out property <color> color-button-hidden: transparent;
+    out property <color> color-button-hidden-hovered: root.dark ? #1f1f1f : #e6e6e6;
+    out property <color> color-button-hidden-pressed: root.dark ? #242424 : #d9d9d9;
+    out property <color> color-button-group: root.dark ? #181818 : #e6e6e6;
+    out property <color> color-button-group-selected: root.dark ? #ffffff : #464646;
+    out property <color> color-hint: root.dark ? #8a8a8a : #666666;
+    out property <color> color-preset: root.dark ? #111111 : #e6e6e6;
+    out property <color> color-preset-active: root.dark ? #1f1f1f : #464646;
+    out property <color> color-preset-hovered: root.dark ? #242424 : #b0b0b0;
+    out property <color> color-tile: root.dark ? #111111 : #ffffff;
+    out property <color> color-status-available: #1a9fff;
+    out property <color> color-status-not-connected: root.dark ? #ffdd00 : #fa9200;
+    out property <color> color-progress-bar-indicator: root.dark ? #e6e6e6 : #464646;
+    out property <color> color-progress-bar-background: root.dark ? #1f1f1f : #e6e6e6;
+    out property <color> color-legal-terms-background: root.dark ? #181818 : #fafafa;
+    out property <color> color-popup-background: root.dark ? #111111 : #fafafa;
+    out property <color> color-popup-list-background: root.dark ? #1f1f1f : #ffffff;
+    out property <color> color-popup-list-border: root.dark ? #555555 : #d9d9d9;
+    out property <length> font-size: 14px;
+    out property <length> font-size-caption-small: 12px;
+    out property <length> font-size-caption-large: 20px;
+    out property <length> font-size-title: 16px;
+    out property <length> font-spacing: 0.5px;
+    out property <length> control-height: 20px;
+    out property <length> control-status-height: 24px;
+    out property <length> control-button-height: 32px;
+    out property <length> control-padding: 6px;
+    out property <length> control-radius: 6px;
+    out property <length> control-button-group-height: 24px;
+    out property <length> layout-row-spacing-small: 8px;
+    out property <length> layout-row-spacing-large: 20px;
+    out property <color> menu-color: root.dark ? #111111 : #000000;
+    out property <color> menu-item-color-active: root.dark ? #1f1f1f : #464646;
+    out property <color> menu-item-color-hovered: root.dark ? #181818 : #242424;
+    out property <color> menu-text-color: root.dark ? #b7b7b7 : #e6e6e6;
+    out property <color> menu-text-color-active: #ffffff;
+    out property <length> slider-radius: 2px;
+    out property <length> slider-handle-width: 20px;
+    out property <length> slider-handle-height: 8px;
+    out property <length> slider-handle-border: 2px;
+    out property <color> slider-handle-color: root.dark ? #ffffff : #464646;
+    out property <color> slider-handle-border-color: root.dark ? #000000 : #fafafa;
+    out property <length> slider-handle-mark-width: 14px;
+    out property <length> slider-handle-mark-height: 1px;
+    out property <color> slider-handle-mark-color: root.dark ? #e6e6e6 : #464646;
+    out property <length> slider-background-width: 8px;
+    out property <color> slider-background-color: root.dark ? #1f1f1f : #b0b0b0;
+    out property <color> slider-background-filled-color: root.dark ? #b7b7b7 : #464646;
+    out property <color> slider-background-color-disabled: root.dark ? #1f1f1f : #e6e6e6;
+    out property <color> slider-background-filled-color-disabled: root.dark ? #555555 : #b7b7b7;
+    out property <length> slider-scale-width: 6px;
+    out property <length> slider-scale-height: 3px;
+    out property <color> text-input-background-color: root.dark ? #1f1f1f : #ffffff;
+    out property <color> text-input-background-color-disabled: root.dark ? #181818 : #e6e6e6;
+    out property <color> text-input-background-color-hovered: root.dark ? #111111 : #fafafa;
+    out property <color> text-input-border-color: root.dark ? #555555 : #d9d9d9;
+    out property <color> text-input-border-color-hovered: root.dark ? #8a8a8a : #b7b7b7;
+    out property <color> text-input-border-color-active: root.dark ? #ffffff : #000000;
+    out property <color> text-input-text-color: root.dark ? #ffffff : #000000;
+    out property <color> text-input-text-color-disabled: root.dark ? #555555 : #b7b7b7;
+    out property <color> text-input-placeholder-color: #8a8a8a;
+    out property <color> switch-color-active: root.dark ? #e6e6e6 : #464646;
+    out property <color> switch-color-regular: root.dark ? #555555 : #b0b0b0;
+    out property <color> switch-color-disabled: root.dark ? #242424 : #e6e6e6;
+    out property <color> switch-indicator-color-regular: root.dark ? #000000 : #ffffff;
+    out property <color> switch-indicator-color-disabled: root.dark ? #181818 : #f0f0f0;
+    out property <length> switch-indicator-height: 20px;
+    out property <length> switch-indicator-width: 36px;
+    out property <length> switch-indicator-radius: 6px;
+    out property <length> switch-indicator-handle-size: 16px;
+    out property <length> switch-indicator-handle-radius: 4px;
+    out property <color> dial-background-color: root.dark ? #111111 : #ffffff;
+    out property <color> dial-background-border-color: root.dark ? #1f1f1f : #f0f0f0;
+    out property <color> dial-handle-color: root.dark ? #c4c4c4 : #b7b7b7;
+    out property <color> dial-value-label-color: #8a8a8a;
+    out property <color> dial-value-input-color: root.dark ? #b7b7b7 : #555555;
+    out property <color> dial-value-input-hovered-color: root.dark ? #ffffff : #000000;
+    out property <color> dial-arc-color: root.dark ? #555555 : #e6e6e6;
+    out property <color> dial-arc-indicator-color: root.dark ? #ffffff : #464646;
+    out property <color> menu-icon-background-color: root.dark ? #181818 : #000000;
+    out property <color> menu-icon-border-color: root.dark ? #181818 : #787878;
+    out property <color> menu-icon-arrow-color: root.dark ? #b7b7b7 : #e6e6e6;
+    out property <length> title-bar-size: 32px;
+    out property <color> title-bar-icon-color: root.dark ? #b7b7b7 : #555555;
+    out property <color> title-bar-icon-color-hovered: root.dark ? #ffffff : #242424;
+    out property <color> title-bar-icon-color-pressed: root.dark ? #8e8e8e : #000000;
+    out property <length> window-border-width: 1px;
+}

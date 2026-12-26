@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/maxwell-core", "crates/audeze-app"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Sir-MmD/audeze-linux"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

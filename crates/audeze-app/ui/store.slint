@@ -1,0 +1,99 @@
+// Everything the interface shows, and everything it can ask for. The Rust side
+// fills the properties in and answers the callbacks.
+
+export enum Link { no-dongle, no-permission, busy, no-headset, stuck, connected }
+
+export global Headset {
+    in property <Link> link: no-dongle;
+    out property <bool> connected: root.link == Link.connected;
+    out property <bool> has-dongle: root.link == Link.connected || root.link == Link.no-headset
+        || root.link == Link.stuck;
+
+    // -1 stands for "not known yet".
+    in property <int> battery: -1;
+    in property <bool> mic-known;
+    in property <bool> mic-muted;
+    in property <int> mix: 10;
+    in property <bool> sidetone;
+    in property <int> sidetone-level;
+    in property <int> sidetone-max: 31;
+    // In the order shown: On, Off, Transparency.
+    in property <int> anc: -1;
+    in property <int> filter: -1;
+    // 0–5 are the presets, 6–9 the custom slots.
+    in property <int> eq-index: -1;
+    out property <bool> eq-custom: root.eq-index >= 6;
+    in property <[int]> eq-gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in property <[int]> eq-frequencies: [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    in property <[string]> eq-presets: [
+        "Audeze", "Treble Boost", "Bass Boost", "Immersive", "Competition", "Footsteps"
+    ];
+    in property <[string]> eq-names: ["", "", "", ""];
+    in property <int> auto-off;
+    in property <[string]> auto-off-names: ["5 min", "Never"];
+    in property <int> voice-prompt;
+    in property <string> headset-firmware;
+    in property <string> dongle-firmware;
+    // Empty unless there is something newer than the headset or dongle has.
+    in property <string> new-firmware;
+
+    callback set-mix(value: int);
+    callback set-sidetone(on: bool);
+    callback set-sidetone-level(value: int);
+    callback set-anc(index: int);
+    callback set-filter(index: int);
+    callback select-eq(index: int);
+    callback set-eq-gain(band: int, gain: int);
+    callback reset-eq();
+    callback load-eq();
+    callback save-eq();
+    callback rename-eq(slot: int, name: string);
+    callback set-auto-off(index: int);
+    callback set-voice-prompt(value: int);
+    callback pair-dongle();
+    callback factory-reset();
+}
+
+export enum Page { sound, equalizer, settings }
+export enum Drawer { none, settings, notifications }
+export enum Outcome { success, warning, error }
+export enum Dialog { none, message, reset-eq, rename-eq, factory-reset, pair-dongle, licenses }
+
+export struct Notice {
+    id: string,
+    text: string,
+    date: string,
+    link: string,
+    new: bool,
+}
+
+export global App {
+    in-out property <Page> page: sound;
+    in-out property <Drawer> drawer: none;
+    in-out property <Dialog> dialog: none;
+
+    // For Dialog.message.
+    in property <Outcome> message-outcome;
+    in property <string> message-title;
+    in property <string> message-text;
+    // For Dialog.rename-eq.
+    in-out property <int> rename-slot;
+
+    // 0 follows the desktop, 1 is light, 2 is dark.
+    in property <int> color-scheme;
+    in property <bool> close-to-tray;
+    in property <bool> start-at-boot;
+    in property <bool> start-hidden;
+    in property <string> version;
+    in property <[Notice]> notices;
+    in property <int> new-notices;
+
+    callback set-color-scheme(index: int);
+    callback set-close-to-tray(on: bool);
+    callback set-start-at-boot(on: bool);
+    callback set-start-hidden(on: bool);
+    callback save-logs();
+    callback hide-notice(id: string);
+    callback notices-seen();
+    callback close-window();
+}
